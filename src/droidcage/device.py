@@ -72,12 +72,12 @@ class Device:
         self.adb = find_adb()
         self.serial = serial
 
-    def _run(self, *args: str) -> str:
+    def _run(self, *args: str, timeout: int = 30) -> str:
         cmd = [self.adb]
         if self.serial:
             cmd += ["-s", self.serial]
         cmd += list(args)
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
         if result.returncode != 0:
             raise RuntimeError(f"adb failed: {' '.join(args)}\n{result.stderr.strip()}")
         return result.stdout

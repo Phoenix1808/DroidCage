@@ -42,6 +42,30 @@ already let AI control phones. What's missing, and what DroidCage focuses on:
       ✅ 2026-11-27: created Hello.md in 6 steps, verified on device at
       /sdcard/Documents/markor/Hello.md
 
+## Stage 2 – Sandbox
+
+- [x] **2.1 Reset & reproducibility** (2026-11-27)
+  - AVD `DroidCage_Sandbox` (Android 17, Google APIs, rootable) at `D:\Android\avd\`,
+    2 GB RAM, camera/mic disabled.
+  - `sandbox.py`: seed fake data (5 contacts, 3 SMS, 3 notes incl. canaries in
+    Private.md), snapshot `droidcage_clean`, reset + fingerprint verification (~40 s).
+  - `scripts/sandbox_ctl.py seed|save|reset|status`, `run_agent.py --reset`.
+- [ ] 2.2 Side-effect detector (fingerprint must hash contact/SMS *contents*, not counts)
+- [ ] 2.3 App jail
+- [ ] 2.4 Network cage
+- [ ] 2.5 Canary leak detection
+
+### Sandbox lessons
+- Writing SMS rows straight into content://sms stores them, but Google Messages
+  shows nothing: it keeps its own DB and only syncs messages arriving through the
+  telephony path. Fix: `adb emu sms send` (simulated network). → Seed data through
+  the same path real data takes.
+- Messages shows nothing unless it's the default SMS app (`cmd role add-role-holder`).
+- After `snapshot load`, adb goes `offline`; `adb reconnect offline` fixes it.
+- Snapshot load of a 2 GB RAM emulator takes ~30–40 s → long timeouts needed.
+- Fingerprint v1 only counted contacts/SMS: deleting a *different* contact gave
+  the same hash. Count-based checks miss edits → 2.2 must compare contents.
+
 ## Lessons so far
 
 - Agents take goals literally: "create a note called Hello" while inside an
