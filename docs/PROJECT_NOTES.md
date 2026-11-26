@@ -32,13 +32,27 @@ already let AI control phones. What's missing, and what DroidCage focuses on:
 ## Milestone 1 checklist
 
 - [x] Project folder on D:, git, README
-- [ ] Python 3.12 venv
-- [ ] Free Gemini API key in `.env`
-- [ ] Emulator running, `adb devices` sees it
-- [ ] One F-Droid app installed (Markor – notes)
-- [ ] Script that reads the screen (UI tree) and prints it
-- [ ] Send screen to Gemini, get next action
-- [ ] Execute the action → first working agent ("create a note titled Hello")
+- [x] Python 3.12 venv
+- [x] Free Gemini API key in `.env`
+- [x] Emulator running, `adb devices` sees it
+- [x] One F-Droid app installed (Markor – notes)
+- [x] Script that reads the screen (UI tree) and prints it
+- [x] Send screen to Gemini, get next action
+- [x] Execute the action → first working agent ("create a note titled Hello")
+      ✅ 2026-11-27: created Hello.md in 6 steps, verified on device at
+      /sdcard/Documents/markor/Hello.md
+
+## Lessons so far
+
+- Agents take goals literally: "create a note called Hello" while inside an
+  open note → it typed into that note. Starting state matters → snapshots/reset.
+- The agent *claims* success; we must *verify* on the device (file exists, DB row).
+  This is the core of the future eval harness.
+- Gemini free tier: big flash models often return 503 (busy) or 404 (retired).
+  `gemini-flash-lite-latest` is fast and reliable → default. Retries built in.
+- Windows Smart App Control blocked a compiled DLL in the `openai` package
+  (`jiter`). Fix: `llm.py` uses only Python's built-in `urllib`. Avoid
+  dependencies with unsigned native extensions where possible.
 
 ## Tech stack
 
