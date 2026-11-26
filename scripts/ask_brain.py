@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.brain import Brain, format_screen  # noqa: E402
+from droidcage.brain import Brain, Observation, format_screen  # noqa: E402
 from droidcage.device import Device  # noqa: E402
 
 
@@ -28,7 +28,8 @@ def main() -> None:
     print(format_screen(elements))
     print(f"\nGOAL: {goal}\nAsking {Brain().llm.model}...\n")
 
-    decision = Brain().decide(goal, elements, history=[])
+    obs = Observation(elements, app=device.current_app(), keyboard_open=device.keyboard_visible())
+    decision = Brain().decide(goal, obs)
     print("DECISION:")
     print(json.dumps(decision, indent=2))
 

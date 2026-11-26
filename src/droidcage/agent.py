@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from droidcage.brain import Brain
+from droidcage.brain import Brain, Observation
 from droidcage.device import Device, UIElement
 
 RUNS_DIR = Path(__file__).resolve().parent.parent.parent / "runs"
@@ -28,6 +28,9 @@ class Agent:
         RUNS_DIR.mkdir(exist_ok=True)
         log_path = RUNS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
         history: list[str] = []
+        progress = ""
+        prev_signature = None
+        unchanged_streak = 0
         result = {"goal": goal, "status": "max_steps", "steps": 0, "log": str(log_path)}
 
         print(f"GOAL: {goal}\nmodel: {self.brain.llm.model}   log: {log_path.name}\n")
@@ -35,17 +38,41 @@ class Agent:
         with log_path.open("w", encoding="utf-8") as log:
             for step in range(1, self.max_steps + 1):
                 elements = self.device.read_screen()
-                decision = self.brain.decide(goal, elements, history)
+                keyboard = self.device.keyboard_visible()
+                app = self.device.current_app()
+
+                # Did the previous action change anything? (loop detection)
+                signature = (tuple(el.describe() for el in elements), keyboard)
+                warning = ""
+                if prev_signature is not None:
+                    if signature == prev_signature:
+                        unchanged_streak += 1
+                        history[-1] += "  [screen did NOT change]"
+                    else:
+                        unchanged_streak = 0
+                if unchanged_streak >= 2:
+                    warning = (f"Your last {unchanged_streak} actions did not change the screen. "
+                               "Stop repeating them and try a different approach.")
+                prev_signature = signature
+
+                obs = Observation(elements, app, keyboard, history, progress, warning)
+                decision = self.brain.decide(goal, obs)
                 action = decision.get("action")
+                progress = decision.get("progress", progress)
 
                 print(f"[step {step}] {decision.get('thought', '')}")
+                if warning:
+                    print(f"           ! {warning}")
                 outcome = self._execute(decision, elements)
                 print(f"           -> {action} {self._args(decision)}  ({outcome})")
+                print(f"           progress: {progress}")
 
                 log.write(json.dumps({
                     "step": step,
-                    "app": self.device.current_app(),
+                    "app": app,
+                    "keyboard": keyboard,
                     "screen": [el.describe() for el in elements],
+                    "warning": warning,
                     "decision": decision,
                     "outcome": outcome,
                 }, ensure_ascii=False) + "\n")
@@ -68,13 +95,18 @@ class Agent:
         """Perform the brain's decision with the device's hands. Returns 'ok' or an error."""
         action = d.get("action")
         try:
-            if action == "tap":
+            if action in ("tap", "long_press"):
                 idx = int(d["index"])
                 if not 0 <= idx < len(elements):
                     return f"error: no element {idx}"
-                self.device.tap_element(elements[idx])
+                if action == "tap":
+                    self.device.tap_element(elements[idx])
+                else:
+                    self.device.long_press_element(elements[idx])
             elif action == "type":
                 self.device.type_text(str(d["text"]))
+            elif action == "clear_text":
+                self.device.clear_text()
             elif action == "swipe":
                 self.device.swipe(d["direction"])
             elif action in ("back", "home", "enter"):

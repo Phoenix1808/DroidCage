@@ -38,6 +38,8 @@ class UIElement:
     cls: str           # widget class, e.g. android.widget.Button
     clickable: bool
     bounds: tuple[int, int, int, int]  # left, top, right, bottom
+    focused: bool = False              # e.g. the text field the keyboard types into
+    long_clickable: bool = False
 
     @property
     def center(self) -> tuple[int, int]:
@@ -48,8 +50,14 @@ class UIElement:
         """Compact one-line form, which is what we'll send to the LLM."""
         label = self.text or self.desc or self.resource_id.split("/")[-1] or "(no label)"
         kind = self.cls.split(".")[-1]
-        tap = " [clickable]" if self.clickable else ""
-        return f'[{self.index}] {kind} "{label}"{tap}'
+        flags = ""
+        if self.clickable:
+            flags += " [clickable]"
+        if self.long_clickable:
+            flags += " [long-pressable]"
+        if self.focused:
+            flags += " [focused]"
+        return f'[{self.index}] {kind} "{label}"{flags}'
 
 
 def _parse_bounds(raw: str) -> tuple[int, int, int, int]:
@@ -89,8 +97,10 @@ class Device:
             text = node.get("text", "")
             desc = node.get("content-desc", "")
             clickable = node.get("clickable") == "true"
+            long_clickable = node.get("long-clickable") == "true"
+            focused = node.get("focused") == "true"
             # Keep only nodes that carry a label or can be interacted with.
-            if not (text or desc or clickable):
+            if not (text or desc or clickable or long_clickable or focused):
                 continue
             elements.append(
                 UIElement(
@@ -101,17 +111,32 @@ class Device:
                     cls=node.get("class", ""),
                     clickable=clickable,
                     bounds=_parse_bounds(node.get("bounds", "[0,0][0,0]")),
+                    focused=focused,
+                    long_clickable=long_clickable,
                 )
             )
         return elements
 
     def current_app(self) -> str:
-        """Package name of the app in the foreground."""
-        out = self._run("shell", "dumpsys", "window")
+        """Package name of the app in the foreground.
+
+        Uses the top *resumed activity*, which is reliable even when a popup
+        or dialog has window focus (the old mCurrentFocus check returned
+        'unknown' in that case).
+        """
+        out = self._run("shell", "dumpsys", "activity", "activities")
         for line in out.splitlines():
-            if "mCurrentFocus" in line and "/" in line:
-                return line.split()[-1].split("/")[0].rstrip("}")
+            if "topResumedActivity" in line or "mResumedActivity" in line:
+                for token in line.split():
+                    if "/" in token:
+                        return token.split("/")[0]
         return "unknown"
+
+    def keyboard_visible(self) -> bool:
+        """Is the on-screen keyboard open? (It's a separate window, so
+        read_screen() can't see it.)"""
+        out = self._run("shell", "dumpsys", "input_method")
+        return "mInputShown=true" in out
 
     # ---- safety -------------------------------------------------------
 
@@ -132,6 +157,22 @@ class Device:
 
     def tap_element(self, el: UIElement) -> None:
         self.tap(*el.center)
+
+    def long_press_element(self, el: UIElement, ms: int = 800) -> None:
+        """Press and hold (a 'swipe' that doesn't move)."""
+        x, y = el.center
+        self._run("shell", "input", "swipe", str(x), str(y), str(x), str(y), str(ms))
+
+    def clear_text(self) -> None:
+        """Delete all text in the focused field: select all (Ctrl+A), then delete."""
+        try:
+            # 113 = CTRL_LEFT, 29 = A
+            self._run("shell", "input", "keycombination", "113", "29")
+            self._run("shell", "input", "keyevent", "KEYCODE_DEL")
+        except RuntimeError:
+            # Older Android without keycombination: jump to end, backspace a lot.
+            self._run("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+            self._run("shell", "input", "keyevent", *(["KEYCODE_DEL"] * 200))
 
     def type_text(self, text: str) -> None:
         """Type into the focused text field.

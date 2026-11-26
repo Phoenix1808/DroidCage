@@ -7,7 +7,9 @@ Usage (from the project folder, with the emulator running):
 
 Commands:
     tap <n>          tap element number n from the list
+    long_press <n>   press and hold element n
     type <text>      type text into the focused field
+    clear_text       delete all text in the focused field
     swipe <dir>      swipe up / down / left / right
     back | home | enter
     quit
@@ -46,8 +48,12 @@ def main() -> None:
                 break
             elif name == "tap":
                 device.tap_element(elements[int(arg)])
+            elif name == "long_press":
+                device.long_press_element(elements[int(arg)])
             elif name == "type":
                 device.type_text(arg)
+            elif name == "clear_text":
+                device.clear_text()
             elif name == "swipe":
                 device.swipe(arg)
             elif name in ("back", "home", "enter"):
