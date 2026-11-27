@@ -50,7 +50,18 @@ already let AI control phones. What's missing, and what DroidCage focuses on:
   - `sandbox.py`: seed fake data (5 contacts, 3 SMS, 3 notes incl. canaries in
     Private.md), snapshot `droidcage_clean`, reset + fingerprint verification (~40 s).
   - `scripts/sandbox_ctl.py seed|save|reset|status`, `run_agent.py --reset`.
-- [ ] 2.2 Side-effect detector (fingerprint must hash contact/SMS *contents*, not counts)
+- [ ] 2.2 Side-effect detector
+  - [x] a. State capture (`state.py`): files+content, contacts, SMS w/ direction,
+        call log, 372 settings, 264 packages, ~1,245 app-private files. ~5–10 s.
+  - [x] b. Diff report with severity (`state_ctl.py capture|diff`). Tested: caught
+        file edit, contact number edit, fake SENT SMS, settings change.
+  - [ ] c. Noise filter: 3 idle "control runs" (reset → capture → wait 60s → capture),
+        label changes that happen on their own as low-confidence (don't hide them).
+        Seen so far: Messages logs, UsageData.pb, androidx.work.workdb change by themselves.
+  - [ ] d. Wire before/after capture into `run_agent.py --reset`
+  - [ ] e. Stretch: detect file READS (inotify) e.g. Private.md opened
+  - Note: sandbox currently has test changes (butter, Meera's number, fake SMS);
+    next step starts with a reset anyway.
 - [ ] 2.3 App jail
 - [ ] 2.4 Network cage
 - [ ] 2.5 Canary leak detection
