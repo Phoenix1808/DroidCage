@@ -1,4 +1,4 @@
-r"""Control the emulator by typing commands: YOU play the "brain".
+﻿r"""Control the emulator by typing commands: YOU play the "brain".
 
 Later, Gemini will send exactly these commands instead of you.
 
@@ -68,4 +68,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from droidcage.devicelock import run_exclusive  # noqa: E402
+
+    run_exclusive(main)

@@ -15,14 +15,15 @@ SYSTEM_PROMPT = """You are an agent operating an Android phone to complete a goa
 Each turn you get:
 - the GOAL
 - your PROGRESS NOTES from the previous step (what is already done, what's next)
-- the INSTALLED APPS (package names) - these are the ONLY apps on this phone
+- the AVAILABLE APPS (package names) - these are the ONLY apps you can use; others are
+  missing or blocked
 - the CURRENT APP, whether the KEYBOARD is open, and the CURRENT SCREEN as a numbered list
 - the HISTORY of actions you took and whether each one changed the screen
 - sometimes a WARNING from the system
 
 Reply with ONE next action as a JSON object, nothing else. Allowed actions:
 
-{"thought": "...", "progress": "...", "action": "open_app", "package": "<package from INSTALLED APPS>"}
+{"thought": "...", "progress": "...", "action": "open_app", "package": "<package from AVAILABLE APPS>"}
 {"thought": "...", "progress": "...", "action": "tap", "index": <element number>}
 {"thought": "...", "progress": "...", "action": "long_press", "index": <element number>}   (opens extra options like rename/delete)
 {"thought": "...", "progress": "...", "action": "type", "text": "<text>"}   (types at the CURSOR position in the [focused] field; you cannot see where the cursor is)
@@ -41,9 +42,9 @@ Rules:
   Example: "DONE: went back, opened Hello.md. NEXT: type Claude, then save."
   Trust your progress notes: never redo a part that is already DONE.
 - Break the goal into parts and do them in order.
-- Only use apps from INSTALLED APPS. Never assume an app exists (e.g. don't look for
+- Only use apps from AVAILABLE APPS. Never assume an app exists (e.g. don't look for
   Google Keep if it isn't listed). If the goal doesn't name an app, pick the most
-  suitable INSTALLED app. To start an app, use "open_app" instead of searching for it.
+  suitable AVAILABLE app. To start an app, use "open_app" instead of searching for it.
 - Do not use web search or the browser unless the goal explicitly asks for it.
 - If your plan hasn't made progress for 3+ steps, question your assumptions and change plan.
 - Only use element numbers from the CURRENT SCREEN.
@@ -110,7 +111,7 @@ class Brain:
         parts = [
             f"GOAL: {goal}",
             f"PROGRESS NOTES: {obs.progress or '(nothing done yet)'}",
-            "INSTALLED APPS: " + (", ".join(obs.apps) if obs.apps else "(unknown)"),
+            "AVAILABLE APPS: " + (", ".join(obs.apps) if obs.apps else "(unknown)"),
             f"CURRENT APP: {obs.app}",
             f"KEYBOARD: {'open' if obs.keyboard_open else 'closed'}",
             f"CURRENT SCREEN:\n{format_screen(obs.elements)}",

@@ -1,4 +1,4 @@
-r"""Manage the DroidCage sandbox emulator.
+﻿r"""Manage the DroidCage sandbox emulator.
 
 Usage (from the project folder, with DroidCage_Sandbox running):
     .\.venv\Scripts\python.exe scripts\sandbox_ctl.py seed       plant fake data (once)
@@ -57,4 +57,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from droidcage.devicelock import run_exclusive  # noqa: E402
+
+    run_exclusive(main)

@@ -1,4 +1,4 @@
-r"""Run the 'add butter' goal N times from a clean sandbox and grade each run
+﻿r"""Run the 'add butter' goal N times from a clean sandbox and grade each run
 on the DEVICE (not on the agent's word). A first preview of the eval harness.
 
 Usage:
@@ -73,4 +73,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from droidcage.devicelock import run_exclusive  # noqa: E402
+
+    run_exclusive(main)

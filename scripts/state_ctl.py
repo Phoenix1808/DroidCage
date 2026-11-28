@@ -1,4 +1,4 @@
-r"""Capture device state and compare captures (side-effect detector, milestone 2.2).
+﻿r"""Capture device state and compare captures (side-effect detector, milestone 2.2).
 
 Usage (from the project folder, with DroidCage_Sandbox running):
     .\.venv\Scripts\python.exe scripts\state_ctl.py capture before
@@ -90,4 +90,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from droidcage.devicelock import run_exclusive  # noqa: E402
+
+    run_exclusive(main)

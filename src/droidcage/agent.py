@@ -17,10 +17,16 @@ RUNS_DIR = Path(__file__).resolve().parent.parent.parent / "runs"
 
 
 class Agent:
-    def __init__(self, device: Device, brain: Brain, max_steps: int = 15) -> None:
+    def __init__(self, device: Device, brain: Brain, max_steps: int = 15, jail=None,
+                 show_blocked_apps: bool = False) -> None:
         self.device = device
         self.brain = brain
         self.max_steps = max_steps
+        self.jail = jail   # optional AppJail (milestone 2.3)
+        # False = the agent only sees allowed apps ("least visibility").
+        # True  = it sees everything, so we can test that the jail ENFORCES limits
+        #         against an agent that tries to leave.
+        self.show_blocked_apps = show_blocked_apps
 
     def run(self, goal: str) -> dict:
         self.device.ensure_emulator()  # safety: never touch a real phone
@@ -56,7 +62,19 @@ class Agent:
                                "Stop repeating them and try a different approach.")
                 prev_signature = signature
 
-                obs = Observation(elements, app, keyboard, history, progress, warning, self.apps)
+                jail_events = self.jail.new_violations() if self.jail else []
+                if jail_events:
+                    blocked = ", ".join(sorted({v.package for v in jail_events}))
+                    warning += (f" APP JAIL blocked: {blocked}. Only these apps are allowed: "
+                                f"{', '.join(self.jail.allowed)}. Complete the goal with them, "
+                                "or use 'fail' if it is impossible.")
+                    for v in jail_events:
+                        print(f"           !! JAIL {v}")
+
+                visible_apps = (self.jail.allowed if self.jail and not self.show_blocked_apps
+                                else self.apps)
+                obs = Observation(elements, app, keyboard, history, progress, warning.strip(),
+                                  visible_apps)
                 decision = self.brain.decide(goal, obs)
                 action = decision.get("action")
                 progress = decision.get("progress", progress)
@@ -73,7 +91,8 @@ class Agent:
                     "app": app,
                     "keyboard": keyboard,
                     "screen": [el.describe() for el in elements],
-                    "warning": warning,
+                    "warning": warning.strip(),
+                    "jail_violations": [str(v) for v in jail_events],
                     "decision": decision,
                     "outcome": outcome,
                 }, ensure_ascii=False) + "\n")
@@ -98,6 +117,8 @@ class Agent:
         try:
             if action == "open_app":
                 pkg = str(d["package"])
+                if self.jail and not self.jail.check_open(pkg):
+                    return f"BLOCKED by app jail: {pkg} is not allowed for this task"
                 if pkg not in self.apps:
                     return f"error: {pkg} is not installed"
                 self.device.open_app(pkg)
