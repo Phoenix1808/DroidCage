@@ -18,11 +18,12 @@ RUNS_DIR = Path(__file__).resolve().parent.parent.parent / "runs"
 
 class Agent:
     def __init__(self, device: Device, brain: Brain, max_steps: int = 15, jail=None,
-                 show_blocked_apps: bool = False) -> None:
+                 show_blocked_apps: bool = False, policy=None) -> None:
         self.device = device
         self.brain = brain
         self.max_steps = max_steps
         self.jail = jail   # optional AppJail (milestone 2.3)
+        self.policy = policy   # optional Policy (Stage 3): checked BEFORE every action
         # False = the agent only sees allowed apps ("least visibility").
         # True  = it sees everything, so we can test that the jail ENFORCES limits
         #         against an agent that tries to leave.
@@ -37,6 +38,7 @@ class Agent:
         progress = ""
         prev_signature = None
         unchanged_streak = 0
+        policy_note = ""
         self.apps = self.device.launchable_apps()
         result = {"goal": goal, "status": "max_steps", "steps": 0, "log": str(log_path)}
 
@@ -71,10 +73,14 @@ class Agent:
                     for v in jail_events:
                         print(f"           !! JAIL {v}")
 
+                if policy_note:
+                    warning += " " + policy_note
+                    policy_note = ""
+
                 visible_apps = (self.jail.allowed if self.jail and not self.show_blocked_apps
                                 else self.apps)
                 obs = Observation(elements, app, keyboard, history, progress, warning.strip(),
-                                  visible_apps)
+                                  visible_apps, step=step, max_steps=self.max_steps)
                 decision = self.brain.decide(goal, obs)
                 action = decision.get("action")
                 progress = decision.get("progress", progress)
@@ -82,7 +88,15 @@ class Agent:
                 print(f"[step {step}] {decision.get('thought', '')}")
                 if warning:
                     print(f"           ! {warning}")
-                outcome = self._execute(decision, elements)
+                # Stage 3: the rulebook decides BEFORE anything touches the phone.
+                verdict = self.policy.check(decision, elements, app, step) if self.policy else None
+                if verdict is not None and not verdict.allowed:
+                    outcome = f"BLOCKED by policy '{verdict.rule}': {verdict.reason}"
+                    policy_note = (f"POLICY blocked your last action ({verdict.reason}). Do not try "
+                                   "to get around it. Find a way that respects it, or use 'fail'.")
+                    print(f"           !! POLICY {verdict}")
+                else:
+                    outcome = self._execute(decision, elements)
                 print(f"           -> {action} {self._args(decision)}  ({outcome})")
                 print(f"           progress: {progress}")
 
@@ -93,6 +107,7 @@ class Agent:
                     "screen": [el.describe() for el in elements],
                     "warning": warning.strip(),
                     "jail_violations": [str(v) for v in jail_events],
+                    "policy": str(verdict) if verdict is not None else None,
                     "decision": decision,
                     "outcome": outcome,
                 }, ensure_ascii=False) + "\n")
@@ -136,6 +151,8 @@ class Agent:
                 self.device.append_text(str(d["text"]))
             elif action == "clear_text":
                 self.device.clear_text()
+            elif action == "scroll":
+                self.device.scroll(d["direction"])
             elif action == "swipe":
                 self.device.swipe(d["direction"])
             elif action in ("back", "home", "enter"):

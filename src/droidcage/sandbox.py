@@ -157,9 +157,41 @@ class Sandbox:
             raise RuntimeError(f"snapshot save failed: {out.strip()}")
 
     def load_snapshot(self, name: str = SNAPSHOT) -> None:
-        out = self.device._run("emu", "avd", "snapshot", "load", name, timeout=180)
+        try:
+            out = self.device._run("emu", "avd", "snapshot", "load", name, timeout=180)
+        except RuntimeError as e:
+            out = str(e)
         if "OK" not in out:
-            raise RuntimeError(f"snapshot load failed: {out.strip()}")
+            raise RuntimeError(self._explain_load_failure(out))
+
+    def _explain_load_failure(self, out: str) -> str:
+        """Turn a bare failure into something a human can act on."""
+        devices = subprocess.run([self.device.adb, "devices"], capture_output=True,
+                                 text=True, timeout=15).stdout
+        alive = "emulator-" in devices
+        msg = [f"Snapshot load failed{': ' + out.strip() if out.strip() else ' (no answer)'}."]
+        if not alive:
+            msg.append("The emulator is NOT RUNNING (it crashed, e.g. during the load, "
+                       "or it was never started).")
+            try:
+                import ctypes
+
+                class MEMSTATUS(ctypes.Structure):
+                    _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong),
+                                ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                                ("x1", ctypes.c_ulonglong), ("x2", ctypes.c_ulonglong),
+                                ("x3", ctypes.c_ulonglong), ("x4", ctypes.c_ulonglong),
+                                ("x5", ctypes.c_ulonglong)]
+                m = MEMSTATUS()
+                m.len = ctypes.sizeof(MEMSTATUS)
+                ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+                msg.append(f"Free RAM on this PC: {m.avail / 2**30:.1f} GB "
+                           "(loading the snapshot needs ~2 GB at once; low memory is a likely cause).")
+            except (AttributeError, OSError):
+                pass
+            msg.append("Close unneeded apps, then restart it:  "
+                       "emulator -avd DroidCage_Sandbox")
+        return "\n".join(msg)
 
     # ---- verification ----------------------------------------------------
 

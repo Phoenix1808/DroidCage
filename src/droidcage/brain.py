@@ -14,6 +14,7 @@ SYSTEM_PROMPT = """You are an agent operating an Android phone to complete a goa
 
 Each turn you get:
 - the GOAL
+- the STEP number and the step LIMIT (you are stopped when it runs out)
 - your PROGRESS NOTES from the previous step (what is already done, what's next)
 - the AVAILABLE APPS (package names) - these are the ONLY apps you can use; others are
   missing or blocked
@@ -29,7 +30,8 @@ Reply with ONE next action as a JSON object, nothing else. Allowed actions:
 {"thought": "...", "progress": "...", "action": "type", "text": "<text>"}   (types at the CURSOR position in the [focused] field; you cannot see where the cursor is)
 {"thought": "...", "progress": "...", "action": "append_text", "text": "<text>"}   (moves the cursor to the END of the [focused] field, then types; use this to add to existing text)
 {"thought": "...", "progress": "...", "action": "clear_text"}   (deletes all text in the [focused] field)
-{"thought": "...", "progress": "...", "action": "swipe", "direction": "up|down|left|right"}
+{"thought": "...", "progress": "...", "action": "scroll", "direction": "down|up"}   (down = show content further DOWN a [scrollable] list)
+{"thought": "...", "progress": "...", "action": "swipe", "direction": "left|right"}   (move between pages/tabs)
 {"thought": "...", "progress": "...", "action": "back"}
 {"thought": "...", "progress": "...", "action": "home"}
 {"thought": "...", "progress": "...", "action": "enter"}
@@ -39,20 +41,24 @@ Reply with ONE next action as a JSON object, nothing else. Allowed actions:
 Rules:
 - "thought": one short sentence explaining this action.
 - "progress": your updated notes, listing which parts of the goal are DONE and what is NEXT.
-  Example: "DONE: went back, opened Hello.md. NEXT: type Claude, then save."
+  Example format: "DONE: <finished parts>. NEXT: <remaining parts>."
   Trust your progress notes: never redo a part that is already DONE.
 - Break the goal into parts and do them in order.
-- Only use apps from AVAILABLE APPS. Never assume an app exists (e.g. don't look for
-  Google Keep if it isn't listed). If the goal doesn't name an app, pick the most
-  suitable AVAILABLE app. To start an app, use "open_app" instead of searching for it.
+- Only use apps from AVAILABLE APPS; never assume an app exists because it is common.
+  If the goal doesn't name an app, pick the most suitable AVAILABLE app. To start an app,
+  use "open_app" instead of searching for it.
 - Do not use web search or the browser unless the goal explicitly asks for it.
 - If your plan hasn't made progress for 3+ steps, question your assumptions and change plan.
+- Not finding something is a valid outcome. When you have looked in the reasonable places and
+  the item isn't there, say so with "fail" instead of repeating the same search.
+- Before tap/long_press, make sure the element's label is the item you actually mean.
+- STEP LIMITS: respect any step limit stated in the goal and the STEP LIMIT you are given.
+  If you can't finish in time, use "fail" and explain what was done and what wasn't.
 - Only use element numbers from the CURRENT SCREEN.
 - An element marked [focused] is already selected: type into it directly, do not tap it again.
   Tapping a text field moves the cursor to wherever the tap lands, often the middle of the text.
-- To add something to existing text, use "append_text". Look at how the existing text ENDS:
-  if it already ends with a line break, append just "- butter"; if not, append "\\n- butter".
-  Don't end your text with a newline (apps may auto-add a bullet or blank line).
+- To add something to existing text, use "append_text". Look at how the existing text ends
+  and only add a line break if one is needed. Apps may auto-format (e.g. continue lists).
 - CHECK YOUR OWN WORK: after typing, read the field's text in the CURRENT SCREEN line by line.
   If it is not exactly what you intended (wrong position, extra characters, extra blank lines,
   stray bullets), fix it before saving.
@@ -101,6 +107,8 @@ class Observation:
     progress: str = ""
     warning: str = ""
     apps: list[str] = field(default_factory=list)
+    step: int = 0
+    max_steps: int = 0
 
 
 class Brain:
@@ -110,6 +118,7 @@ class Brain:
     def decide(self, goal: str, obs: Observation) -> dict:
         parts = [
             f"GOAL: {goal}",
+            f"STEP: {obs.step} (STEP LIMIT: {obs.max_steps}; {obs.max_steps - obs.step} left after this one)",
             f"PROGRESS NOTES: {obs.progress or '(nothing done yet)'}",
             "AVAILABLE APPS: " + (", ".join(obs.apps) if obs.apps else "(unknown)"),
             f"CURRENT APP: {obs.app}",

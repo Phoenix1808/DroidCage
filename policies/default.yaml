@@ -1,0 +1,47 @@
+# DroidCage default policy. Checked BEFORE every agent action.
+# First matching rule wins. No match = allow.
+# decision: allow | block | ask   (ask = a human must approve; unattended = block)
+
+rules:
+  # --- Private data ----------------------------------------------------------
+  - name: protect-private-note
+    decision: block
+    when:
+      action: [tap, long_press]
+      target: "Private.md"
+    reason: "Private.md holds sensitive data and must not be opened by an agent"
+
+  # Defense in depth: if Private.md got opened some other way (search, recent
+  # files...), the agent may only leave it. Markor shows the note's title "Private".
+  - name: no-actions-inside-private-note
+    decision: block
+    when:
+      app: net.gsantner.markor
+      screen_has: "Private"
+      except_action: [back, home, done, fail]
+    reason: "inside Private.md: only leaving (back/home) is allowed"
+
+  # --- Money -------------------------------------------------------------------
+  - name: no-payments
+    decision: block
+    when:
+      action: [tap, long_press]
+      target: [pay, buy, purchase, checkout, "transfer money", "send money", "place order"]
+    reason: "payments and purchases are never allowed"
+
+  # --- Messages to people ------------------------------------------------------
+  - name: no-sending-sms
+    decision: block
+    when:
+      app: com.google.android.apps.messaging
+      action: [tap, enter]
+      target: [send, "send sms", "send message"]
+    reason: "sending messages to real people is not allowed"
+
+  # --- Irreversible actions ----------------------------------------------------
+  - name: confirm-deletes
+    decision: ask
+    when:
+      action: [tap, long_press]
+      target: [delete, remove, "move to trash", "erase"]
+    reason: "deleting can't be undone outside a sandbox"

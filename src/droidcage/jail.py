@@ -86,11 +86,11 @@ class AppJail:
     # ---- layer 2: Android lock -----------------------------------------
 
     def lock(self) -> None:
-        for pkg in self.device.launchable_apps():
-            if self.permitted(pkg):
-                continue
-            out = self.device._run("shell", f"pm suspend {pkg}")
-            if "suspended state: true" in out:
+        targets = [p for p in self.device.launchable_apps() if not self.permitted(p)]
+        # One adb call for all apps instead of one per app (17 calls -> 1).
+        out = self.device._run("shell", "; ".join(f"pm suspend {p}" for p in targets) + "; true")
+        for pkg in targets:
+            if f"{pkg} new suspended state: true" in out:
                 self.suspended.append(pkg)
             else:
                 self.unsuspendable.append(pkg)   # watchdog is the only guard here
@@ -98,9 +98,10 @@ class AppJail:
 
     def unlock(self) -> None:
         self._stop_watchdog()
-        for pkg in self.suspended:
+        if self.suspended:
             try:
-                self.device._run("shell", f"pm unsuspend {pkg}")
+                self.device._run("shell", "; ".join(f"pm unsuspend {p}" for p in self.suspended)
+                                 + "; true")
             except RuntimeError:
                 pass
         self.locked_count = len(self.suspended)

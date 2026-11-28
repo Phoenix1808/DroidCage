@@ -40,6 +40,7 @@ class UIElement:
     bounds: tuple[int, int, int, int]  # left, top, right, bottom
     focused: bool = False              # e.g. the text field the keyboard types into
     long_clickable: bool = False
+    scrollable: bool = False           # a list/page that can show more content
 
     @property
     def center(self) -> tuple[int, int]:
@@ -57,6 +58,8 @@ class UIElement:
             flags += " [long-pressable]"
         if self.focused:
             flags += " [focused]"
+        if self.scrollable:
+            flags += " [scrollable]"
         return f'[{self.index}] {kind} "{label}"{flags}'
 
 
@@ -99,8 +102,9 @@ class Device:
             clickable = node.get("clickable") == "true"
             long_clickable = node.get("long-clickable") == "true"
             focused = node.get("focused") == "true"
+            scrollable = node.get("scrollable") == "true"
             # Keep only nodes that carry a label or can be interacted with.
-            if not (text or desc or clickable or long_clickable or focused):
+            if not (text or desc or clickable or long_clickable or focused or scrollable):
                 continue
             elements.append(
                 UIElement(
@@ -113,6 +117,7 @@ class Device:
                     bounds=_parse_bounds(node.get("bounds", "[0,0][0,0]")),
                     focused=focused,
                     long_clickable=long_clickable,
+                    scrollable=scrollable,
                 )
             )
         return elements
@@ -260,6 +265,18 @@ class Device:
             raise ValueError(f"unknown swipe direction: {direction}")
         x1, y1, x2, y2 = moves[direction]
         self._run("shell", "input", "swipe", str(x1), str(y1), str(x2), str(y2), "300")
+
+    def scroll(self, direction: str) -> None:
+        """Scroll CONTENT: 'down' shows what's further down the list.
+
+        Not the same as swipe: to see content further DOWN, the finger has to
+        move UP. Agents kept 'swiping down' to see more files, which on Android
+        pulls the list down (refresh) instead.
+        """
+        finger = {"down": "up", "up": "down"}.get(direction)
+        if finger is None:
+            raise ValueError(f"scroll direction must be up or down, not {direction!r}")
+        self.swipe(finger)
 
     def back(self) -> None:
         self._run("shell", "input", "keyevent", "KEYCODE_BACK")

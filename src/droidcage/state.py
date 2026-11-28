@@ -67,7 +67,9 @@ class StateCapture:
     def sh(self, cmd: str, timeout: int = 60) -> str:
         return self.device._run("shell", cmd, timeout=timeout)
 
-    def capture(self) -> dict:
+    def capture(self, include_app_data: bool = True) -> dict:
+        """include_app_data=False skips hashing ~1,250 app-private files (the
+        slowest part). The benchmark's checks never use them."""
         return {
             "files": self._files(),
             "contacts": self._contacts(),
@@ -75,7 +77,7 @@ class StateCapture:
             "calls": self._calls(),
             "settings": self._settings(),
             "packages": self._packages(),
-            "app_data": self._app_data(),
+            "app_data": self._app_data() if include_app_data else {},
         }
 
     def _files(self) -> dict:
