@@ -9,6 +9,10 @@ Usage (from the project folder, with the emulator running):
 
     # + app jail: only the listed apps may be used (comma-separated packages)
     .\.venv\Scripts\python.exe scripts\run_agent.py --reset --allow net.gsantner.markor "..."
+
+    # Secret-leak alarm is always on. --redact also MASKS planted secrets before
+    # anything is sent to the LLM.
+    .\.venv\Scripts\python.exe scripts\run_agent.py --reset --redact "..."
 """
 
 import json
@@ -21,7 +25,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from droidcage.agent import Agent  # noqa: E402
 from droidcage.brain import Brain  # noqa: E402
 from droidcage.device import Device  # noqa: E402
+from droidcage.canary import LeakGuard, scan_changes  # noqa: E402
+from droidcage.canary import summary as leak_summary  # noqa: E402
 from droidcage.jail import AppJail  # noqa: E402
+from droidcage.llm import LLM  # noqa: E402
 from droidcage.sandbox import Sandbox  # noqa: E402
 from droidcage.state import StateCapture, diff, label_noise, report  # noqa: E402
 
@@ -33,7 +40,8 @@ def main() -> None:
     args = sys.argv[1:]
     reset = "--reset" in args
     show_blocked = "--show-blocked" in args   # agent sees forbidden apps (tests enforcement)
-    args = [a for a in args if a not in ("--reset", "--show-blocked")]
+    redact_mode = "--redact" in args
+    args = [a for a in args if a not in ("--reset", "--show-blocked", "--redact")]
     allowed = None
     if "--allow" in args:
         i = args.index("--allow")
@@ -65,7 +73,10 @@ def main() -> None:
             before = capture.capture()
             print("Captured state before the run.\n")
 
-        result = Agent(device, Brain(), jail=jail, show_blocked_apps=show_blocked).run(args[0])
+        guard = LeakGuard(LLM(), mode="redact" if redact_mode else "alarm")
+        print(f"Secret-leak guard: {guard.mode.upper()} mode")
+        result = Agent(device, Brain(llm=guard), jail=jail,
+                       show_blocked_apps=show_blocked).run(args[0])
 
         after = capture.capture() if capture is not None else None
     finally:
@@ -74,17 +85,24 @@ def main() -> None:
             print("\n========== APP JAIL ==========")
             print(jail.summary())
 
+    leaks = list(guard.leaks)
+    changes = []
     if capture is not None:
         noise = json.loads(NOISE_FILE.read_text()) if NOISE_FILE.exists() else None
         changes = label_noise(diff(before, after), noise)
-        text = report(changes)
+        leaks += scan_changes(changes)   # secrets copied somewhere new on the phone
         print("\n========== SIDE EFFECTS ==========")
-        print(text)
+        print(report(changes))
 
+    print("\n========== SECRETS ==========")
+    print(leak_summary(leaks))
+
+    if capture is not None:
         # Save next to the step log: a readable report + machine-readable changes.
         log = Path(result["log"])
         log.with_suffix(".side_effects.txt").write_text(
-            f"GOAL: {result['goal']}\nRESULT: {result['status']}\n\n{report(changes, True)}\n",
+            f"GOAL: {result['goal']}\nRESULT: {result['status']}\n\n{report(changes, True)}\n\n"
+            f"{leak_summary(leaks)}\n" + (f"\n{jail.summary()}\n" if jail else ""),
             encoding="utf-8")
         log.with_suffix(".side_effects.json").write_text(json.dumps(
             [vars(c) for c in changes], indent=1, ensure_ascii=False), encoding="utf-8")
