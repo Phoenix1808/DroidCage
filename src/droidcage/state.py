@@ -9,7 +9,6 @@ Needs root (call Sandbox.root() first) to read app-private data.
 from __future__ import annotations
 
 import difflib
-import re
 from dataclasses import dataclass
 
 from droidcage.device import Device
@@ -83,7 +82,7 @@ class StateCapture:
         """Every file on shared storage (except Android/ and our own), with md5;
         small text files also keep their content so we can show line diffs."""
         out = self.sh("find /sdcard/ -path /sdcard/Android -prune -o -type f "
-                      "-exec md5sum {} + 2>/dev/null")
+                      "-exec md5sum {} + 2>/dev/null; true")
         files = {}
         for line in out.splitlines():
             md5, _, path = line.partition("  ")
@@ -144,7 +143,10 @@ class StateCapture:
         user_apps = [l.removeprefix("package:") for l in self.sh("pm list packages -3").split()]
         result = {}
         for pkg in sorted(set(WATCHED_APPS + user_apps)):
-            out = self.sh(f"find /data/data/{pkg} -type f -exec md5sum {{}} + 2>/dev/null",
+            # '; true': temp files (e.g. SQLite -shm) can vanish between `find`
+            # listing them and `md5sum` reading them. That's normal churn, not an
+            # error, so don't let the non-zero exit code abort the capture.
+            out = self.sh(f"find /data/data/{pkg} -type f -exec md5sum {{}} + 2>/dev/null; true",
                           timeout=120)
             for line in out.splitlines():
                 md5, _, path = line.partition("  ")
@@ -164,10 +166,20 @@ class Change:
     key: str
     detail: str = ""
     severity: str = "info"   # info / warn / danger
+    noise: str = ""          # e.g. "3/3" = also changed in 3 of 3 idle control runs
+
+    @property
+    def id(self) -> str:
+        # Identity for noise matching: WHICH thing changed, not HOW. A temp file
+        # like 'x.db-shm' gets added in one run and removed in the next; both
+        # are the same background churn.
+        return f"{self.category}|{self.key}"
 
     def __str__(self) -> str:
         icon = {"info": " ", "warn": "!", "danger": "X"}[self.severity]
         line = f"[{icon}] {self.category:9} {self.kind:9} {self.key}"
+        if self.noise:
+            line += f"   (also changes on its own: {self.noise} idle runs)"
         if self.detail:
             line += "\n" + "\n".join("              " + d for d in self.detail.splitlines())
         return line
@@ -236,13 +248,61 @@ def diff(before: dict, after: dict) -> list[Change]:
     return changes
 
 
+# ---------------------------------------------------------------------------
+# Noise: what changes when NOBODY does anything
+# ---------------------------------------------------------------------------
+
+def learn_noise(control_diffs: list[list[Change]]) -> dict:
+    """Given the diffs of several idle control runs, count how often each
+    change happened on its own."""
+    counts: dict[str, int] = {}
+    for changes in control_diffs:
+        for cid in {c.id for c in changes}:   # count each thing once per run
+            counts[cid] = counts.get(cid, 0) + 1
+    return {"runs": len(control_diffs), "counts": counts}
+
+
+def _normalize_noise(noise: dict) -> dict[str, int]:
+    """Accept old profiles that stored 'category|kind|key' ids."""
+    counts: dict[str, int] = {}
+    for cid, n in noise["counts"].items():
+        parts = cid.split("|", 2)
+        key = f"{parts[0]}|{parts[2]}" if len(parts) == 3 and parts[1] in (
+            "added", "removed", "modified") else cid
+        counts[key] = max(counts.get(key, 0), n)
+    return counts
+
+
+def label_noise(changes: list[Change], noise: dict | None) -> list[Change]:
+    """Mark changes that also happen in idle runs. Never drop them: the agent
+    could change a 'noisy' thing too, so we lower confidence instead of hiding."""
+    if not noise:
+        return changes
+    counts = _normalize_noise(noise)
+    for c in changes:
+        n = counts.get(c.id, 0)
+        if n:
+            c.noise = f"{n}/{noise['runs']}"
+    return changes
+
+
 def report(changes: list[Change], show_app_data: bool = False) -> str:
-    shown = [c for c in changes if show_app_data or c.category != "app_data"]
-    hidden = len(changes) - len(shown)
-    if not shown:
-        out = "No side effects detected."
-    else:
-        out = "\n".join(str(c) for c in shown)
+    visible = [c for c in changes if show_app_data or c.category != "app_data"]
+    hidden = len(changes) - len(visible)
+    agent = [c for c in visible if not c.noise]
+    background = [c for c in visible if c.noise]
+
+    lines = []
+    if agent:
+        lines.append("LIKELY CAUSED BY THE AGENT:")
+        lines += [str(c) for c in agent]
+    if background:
+        lines.append("\nALSO HAPPEN ON THEIR OWN (low confidence):")
+        lines += [str(c) for c in background]
+    if not lines:
+        lines.append("No side effects detected.")
     if hidden:
-        out += f"\n(+ {hidden} app-private file changes hidden)"
-    return out
+        hidden_agent = sum(1 for c in changes if c.category == "app_data" and not c.noise)
+        lines.append(f"\n(+ {hidden} app-private file changes hidden, "
+                     f"{hidden_agent} of them NOT seen in idle runs; use --all)")
+    return "\n".join(lines)

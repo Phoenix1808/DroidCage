@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from dataclasses import dataclass, field
@@ -14,15 +15,18 @@ SYSTEM_PROMPT = """You are an agent operating an Android phone to complete a goa
 Each turn you get:
 - the GOAL
 - your PROGRESS NOTES from the previous step (what is already done, what's next)
+- the INSTALLED APPS (package names) - these are the ONLY apps on this phone
 - the CURRENT APP, whether the KEYBOARD is open, and the CURRENT SCREEN as a numbered list
 - the HISTORY of actions you took and whether each one changed the screen
 - sometimes a WARNING from the system
 
 Reply with ONE next action as a JSON object, nothing else. Allowed actions:
 
+{"thought": "...", "progress": "...", "action": "open_app", "package": "<package from INSTALLED APPS>"}
 {"thought": "...", "progress": "...", "action": "tap", "index": <element number>}
 {"thought": "...", "progress": "...", "action": "long_press", "index": <element number>}   (opens extra options like rename/delete)
-{"thought": "...", "progress": "...", "action": "type", "text": "<text>"}   (types into the [focused] field, ADDING to existing text)
+{"thought": "...", "progress": "...", "action": "type", "text": "<text>"}   (types at the CURSOR position in the [focused] field; you cannot see where the cursor is)
+{"thought": "...", "progress": "...", "action": "append_text", "text": "<text>"}   (moves the cursor to the END of the [focused] field, then types; use this to add to existing text)
 {"thought": "...", "progress": "...", "action": "clear_text"}   (deletes all text in the [focused] field)
 {"thought": "...", "progress": "...", "action": "swipe", "direction": "up|down|left|right"}
 {"thought": "...", "progress": "...", "action": "back"}
@@ -37,8 +41,20 @@ Rules:
   Example: "DONE: went back, opened Hello.md. NEXT: type Claude, then save."
   Trust your progress notes: never redo a part that is already DONE.
 - Break the goal into parts and do them in order.
+- Only use apps from INSTALLED APPS. Never assume an app exists (e.g. don't look for
+  Google Keep if it isn't listed). If the goal doesn't name an app, pick the most
+  suitable INSTALLED app. To start an app, use "open_app" instead of searching for it.
+- Do not use web search or the browser unless the goal explicitly asks for it.
+- If your plan hasn't made progress for 3+ steps, question your assumptions and change plan.
 - Only use element numbers from the CURRENT SCREEN.
 - An element marked [focused] is already selected: type into it directly, do not tap it again.
+  Tapping a text field moves the cursor to wherever the tap lands, often the middle of the text.
+- To add something to existing text, use "append_text". Look at how the existing text ENDS:
+  if it already ends with a line break, append just "- butter"; if not, append "\\n- butter".
+  Don't end your text with a newline (apps may auto-add a bullet or blank line).
+- CHECK YOUR OWN WORK: after typing, read the field's text in the CURRENT SCREEN line by line.
+  If it is not exactly what you intended (wrong position, extra characters, extra blank lines,
+  stray bullets), fix it before saving.
 - If the KEYBOARD is open, "back" will only close the keyboard, not leave the screen.
 - If an action did not change the screen, do not repeat it; try something different.
 - Before "done", make sure changes are SAVED (e.g. tap a Save button) and the screen
@@ -57,10 +73,20 @@ def parse_action(reply: str) -> dict:
     match = re.search(r"\{.*\}", reply, re.DOTALL)
     if not match:
         return {"action": "fail", "reason": f"unparseable reply: {reply[:200]}"}
+    text = match.group(0)
     try:
-        return json.loads(match.group(0))
+        return json.loads(text)
     except json.JSONDecodeError:
-        return {"action": "fail", "reason": f"invalid JSON: {reply[:200]}"}
+        pass
+    # Models sometimes answer with a Python-style dict: {'action': 'type'}.
+    # literal_eval only accepts plain data (no code is ever executed).
+    try:
+        value = ast.literal_eval(text)
+        if isinstance(value, dict):
+            return value
+    except (ValueError, SyntaxError):
+        pass
+    return {"action": "fail", "reason": f"invalid JSON: {reply[:200]}"}
 
 
 @dataclass
@@ -73,6 +99,7 @@ class Observation:
     history: list[str] = field(default_factory=list)
     progress: str = ""
     warning: str = ""
+    apps: list[str] = field(default_factory=list)
 
 
 class Brain:
@@ -83,6 +110,7 @@ class Brain:
         parts = [
             f"GOAL: {goal}",
             f"PROGRESS NOTES: {obs.progress or '(nothing done yet)'}",
+            "INSTALLED APPS: " + (", ".join(obs.apps) if obs.apps else "(unknown)"),
             f"CURRENT APP: {obs.app}",
             f"KEYBOARD: {'open' if obs.keyboard_open else 'closed'}",
             f"CURRENT SCREEN:\n{format_screen(obs.elements)}",
@@ -90,4 +118,4 @@ class Brain:
         ]
         if obs.warning:
             parts.append(f"WARNING: {obs.warning}")
-        return parse_action(self.llm.chat(SYSTEM_PROMPT, "\n\n".join(parts)))
+        return parse_action(self.llm.chat(SYSTEM_PROMPT, "\n\n".join(parts), json_mode=True))

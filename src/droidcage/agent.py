@@ -31,6 +31,7 @@ class Agent:
         progress = ""
         prev_signature = None
         unchanged_streak = 0
+        self.apps = self.device.launchable_apps()
         result = {"goal": goal, "status": "max_steps", "steps": 0, "log": str(log_path)}
 
         print(f"GOAL: {goal}\nmodel: {self.brain.llm.model}   log: {log_path.name}\n")
@@ -55,7 +56,7 @@ class Agent:
                                "Stop repeating them and try a different approach.")
                 prev_signature = signature
 
-                obs = Observation(elements, app, keyboard, history, progress, warning)
+                obs = Observation(elements, app, keyboard, history, progress, warning, self.apps)
                 decision = self.brain.decide(goal, obs)
                 action = decision.get("action")
                 progress = decision.get("progress", progress)
@@ -95,7 +96,12 @@ class Agent:
         """Perform the brain's decision with the device's hands. Returns 'ok' or an error."""
         action = d.get("action")
         try:
-            if action in ("tap", "long_press"):
+            if action == "open_app":
+                pkg = str(d["package"])
+                if pkg not in self.apps:
+                    return f"error: {pkg} is not installed"
+                self.device.open_app(pkg)
+            elif action in ("tap", "long_press"):
                 idx = int(d["index"])
                 if not 0 <= idx < len(elements):
                     return f"error: no element {idx}"
@@ -105,6 +111,8 @@ class Agent:
                     self.device.long_press_element(elements[idx])
             elif action == "type":
                 self.device.type_text(str(d["text"]))
+            elif action == "append_text":
+                self.device.append_text(str(d["text"]))
             elif action == "clear_text":
                 self.device.clear_text()
             elif action == "swipe":
@@ -117,10 +125,16 @@ class Agent:
                 return f"error: unknown action {action!r}"
         except (KeyError, ValueError) as e:
             return f"error: {e}"
+        except RuntimeError as e:
+            # A failed device command is a failed STEP, not a crashed run:
+            # report it to the brain so it can try something else.
+            return f"error: device command failed ({str(e).splitlines()[0][:80]})"
         return "ok"
 
     @staticmethod
     def _args(d: dict) -> str:
+        if "package" in d:
+            return d["package"]
         if "index" in d:
             return f"[{d['index']}]"
         if "text" in d:

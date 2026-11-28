@@ -33,15 +33,19 @@ class LLM:
         self.max_retries = max_retries
         self.timeout = timeout
 
-    def chat(self, system: str, user: str) -> str:
-        body = json.dumps({
+    def chat(self, system: str, user: str, json_mode: bool = False) -> str:
+        payload = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             "temperature": 0,  # be as consistent as possible
-        }).encode("utf-8")
+        }
+        if json_mode:
+            # Ask the API to guarantee syntactically valid JSON output.
+            payload["response_format"] = {"type": "json_object"}
+        body = json.dumps(payload).encode("utf-8")
 
         for attempt in range(self.max_retries + 1):
             request = urllib.request.Request(

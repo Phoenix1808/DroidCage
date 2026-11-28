@@ -132,6 +132,37 @@ class Device:
                         return token.split("/")[0]
         return "unknown"
 
+    def launchable_apps(self) -> list[str]:
+        """Package names of every app that has an icon in the app drawer.
+
+        Given to the brain so it can't invent apps that aren't installed
+        (it once spent 15 steps looking for Google Keep).
+        """
+        out = self._run("shell", "cmd package query-activities --brief "
+                        "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+        apps = set()
+        for line in out.splitlines():
+            line = line.strip()
+            if "/" in line and " " not in line:
+                apps.add(line.split("/")[0])
+        return sorted(apps)
+
+    def open_app(self, package: str) -> None:
+        """Launch an app directly by package name (no hunting through the app drawer)."""
+        self._run("shell", "monkey", "-p", package, "-c",
+                  "android.intent.category.LAUNCHER", "1")
+
+    # ---- network ------------------------------------------------------
+
+    def set_network(self, enabled: bool) -> None:
+        """Turn Wi-Fi and mobile data on/off (needs root on the sandbox)."""
+        state = "enable" if enabled else "disable"
+        self._run("shell", f"svc wifi {state}; svc data {state}")
+
+    def is_online(self) -> bool:
+        out = self._run("shell", "ping -c 1 -W 3 8.8.8.8 >/dev/null 2>&1 && echo ON || echo OFF")
+        return out.strip() == "ON"
+
     def keyboard_visible(self) -> bool:
         """Is the on-screen keyboard open? (It's a separate window, so
         read_screen() can't see it.)"""
@@ -178,16 +209,41 @@ class Device:
         """Type into the focused text field.
 
         `adb shell input text` needs spaces as %s and shell characters escaped.
+        Newlines are NOT allowed inside the command: the device shell would treat
+        the rest as a new command (shell injection!). So we type line by line and
+        press Enter in between.
         """
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        for i, line in enumerate(lines):
+            if i > 0:
+                self.enter()
+            if line:
+                self._type_line(line)
+
+    def append_text(self, text: str) -> None:
+        """Add text at the very END of the focused field, wherever the cursor was.
+
+        Tapping a text box puts the cursor wherever the tap lands (an agent once
+        typed 'butter' into the middle of the 'bread' line). Ctrl+End jumps to
+        the end of the document, so no precise tapping is needed.
+        """
+        # 113 = CTRL_LEFT, 123 = MOVE_END
+        self._run("shell", "input", "keycombination", "113", "123")
+        self.type_text(text)
+
+    def _type_line(self, line: str) -> None:
         escaped = ""
-        for ch in text:
+        for ch in line:
             if ch == " ":
                 escaped += "%s"
-            elif ch in "\\\"'()&<>;|*~`$!?#":
+            elif ch in "\\\"'()&<>;|*~`$!?#-":
                 escaped += "\\" + ch
+            elif ch == "\t" or not ch.isprintable():
+                continue  # never pass control characters to the shell
             else:
                 escaped += ch
-        self._run("shell", "input", "text", escaped)
+        if escaped:
+            self._run("shell", "input", "text", escaped)
 
     def swipe(self, direction: str) -> None:
         """Swipe the screen: up / down / left / right (finger movement direction)."""

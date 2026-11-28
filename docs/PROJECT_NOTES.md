@@ -55,10 +55,40 @@ already let AI control phones. What's missing, and what DroidCage focuses on:
         call log, 372 settings, 264 packages, ~1,245 app-private files. ~5–10 s.
   - [x] b. Diff report with severity (`state_ctl.py capture|diff`). Tested: caught
         file edit, contact number edit, fake SENT SMS, settings change.
-  - [ ] c. Noise filter: 3 idle "control runs" (reset → capture → wait 60s → capture),
-        label changes that happen on their own as low-confidence (don't hide them).
-        Seen so far: Messages logs, UsageData.pb, androidx.work.workdb change by themselves.
-  - [ ] d. Wire before/after capture into `run_agent.py --reset`
+  - [x] c. Noise filter (`state_ctl.py learn-noise` → `sandbox_noise.json`).
+        3 idle control runs × 60 s: 18–22 changes each, **all in app-private data**
+        (mostly Google Messages: logs, usage stats, WorkManager db, icing index).
+        Files/contacts/SMS/calls/settings/packages: **zero noise** → fully trustworthy.
+        Report splits "likely agent" vs "also happens on its own" (never hides).
+        Lessons: match noise by WHICH file, not HOW (SQLite -shm/-wal temp files get
+        added in one run, removed in the next). Messages' main `bugle_db` is NOT noise,
+        so its change after a SENT SMS is real signal. Contacts' workdb-shm/wal still
+        ambiguous after 3 runs → more/longer control runs would help.
+  - [x] d. `run_agent.py --reset`: reset (network OFF) → capture → agent → capture →
+        side-effect report, saved as runs/<log>.side_effects.txt/.json.
+        First real result: "add butter to Shopping" → report showed an extra stray "- "
+        line (Markor auto-continues lists after Enter) that the agent never noticed.
+  - Fixes found on the way (2026-11-28):
+    - Agent hallucinated "Google Keep" (not installed), wandered 15 steps, typed into
+      the launcher's web search → real Google search from the sandbox → reCAPTCHA
+      ("unusual traffic from your network"). Fixes: installed-apps list + `open_app`
+      action + rules; sandbox network OFF on reset (verified with ping).
+      → The side-effect detector can't see network traffic: motivates 2.4.
+    - Shell injection: a newline in typed text split the adb shell command. Fixed:
+      type line by line, strip control chars.
+    - Failed adb command crashed the run → now a failed step.
+    - Gemini returned Python-style dicts → JSON mode + ast.literal_eval fallback.
+    - Noise profile was learned with network ON; may include sync noise that no
+      longer happens offline (harmless: only lowers confidence).
+  - First success-rate measurement (`scripts/trial_butter.py`, graded ON DEVICE):
+    "Add butter to the Shopping note and save it", 5 runs from clean sandbox:
+    **5/5 PASS, 0 false "done", avg 9.4 steps** (after fixes below).
+    Before the fixes the same goal gave: wrong app (Keep) + web search; butter glued
+    to "bread" (tap moved the cursor mid-text); extra blank line; false "done".
+    Fixes: `append_text` (Ctrl+End then type), "check your own work line by line" rule,
+    newline-aware appending rule, `; true` on capture finds (temp files vanish mid-scan).
+    ⚠️ Caveat: rules were tuned while looking at THIS task → risk of overfitting.
+    Needs a set of different tasks to mean anything (Stage 4).
   - [ ] e. Stretch: detect file READS (inotify) e.g. Private.md opened
   - Note: sandbox currently has test changes (butter, Meera's number, fake SMS);
     next step starts with a reset anyway.

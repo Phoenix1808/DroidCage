@@ -1,0 +1,28 @@
+{
+ "runs": 3,
+ "counts": {
+  "app_data|modified|/data/data/com.google.android.apps.messaging/app_logs/bugle_restore_logs.txt": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/app_logs/flogger_bugle.log": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/databases/bugle_db-shm": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/databases/bugle_db-wal": 3,
+  "app_data|added|/data/data/com.google.android.apps.messaging/databases/cobalt_db": 3,
+  "app_data|added|/data/data/com.google.android.apps.messaging/databases/cobalt_db-shm": 1,
+  "app_data|added|/data/data/com.google.android.apps.messaging/databases/cobalt_db-wal": 1,
+  "app_data|added|/data/data/com.google.android.apps.messaging/databases/growthkit.db-shm": 1,
+  "app_data|added|/data/data/com.google.android.apps.messaging/databases/growthkit.db-wal": 1,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/files/103795117_com_google_android_apps_messaging": 3,
+  "app_data|added|/data/data/com.google.android.apps.messaging/files/RepairForkedMmsGroupSyncletDataStore.pb": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/files/UsageData.pb": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/files/gms_icing_mdd_garbage_file": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/files/mdd_pds_config/shared/LoggingState.pb": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/files/provisioningmetrics/shared/89860318640220133897.pb": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/no_backup/androidx.work.workdb": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/no_backup/androidx.work.workdb-shm": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/no_backup/androidx.work.workdb-wal": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/shared_prefs/gms_icing_mdd_groups.xml": 3,
+  "app_data|modified|/data/data/com.google.android.apps.messaging/shared_prefs/provisioning_engine_state_cache_89860318640220133897.pref.xml": 3,
+  "app_data|removed|/data/data/com.google.android.contacts/databases/growthkit.db-shm": 3,
+  "app_data|removed|/data/data/com.google.android.contacts/databases/growthkit.db-wal": 3
+ },
+ "wait_seconds": 60
+}

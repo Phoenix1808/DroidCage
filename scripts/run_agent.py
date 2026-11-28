@@ -3,7 +3,8 @@ r"""Run the AI agent on the emulator with a goal. Watch the emulator while it wo
 Usage (from the project folder, with the emulator running):
     .\.venv\Scripts\python.exe scripts\run_agent.py "Create a new note called Hello"
 
-    # On DroidCage_Sandbox: reset to the clean snapshot first (recommended)
+    # On DroidCage_Sandbox (recommended): reset to the clean snapshot (network OFF),
+    # run the agent, then report every side effect it caused.
     .\.venv\Scripts\python.exe scripts\run_agent.py --reset "Create a new note called Hello"
 """
 
@@ -18,8 +19,10 @@ from droidcage.agent import Agent  # noqa: E402
 from droidcage.brain import Brain  # noqa: E402
 from droidcage.device import Device  # noqa: E402
 from droidcage.sandbox import Sandbox  # noqa: E402
+from droidcage.state import StateCapture, diff, label_noise, report  # noqa: E402
 
 FP_FILE = ROOT / "sandbox_fingerprint.json"
+NOISE_FILE = ROOT / "sandbox_noise.json"
 
 
 def main() -> None:
@@ -31,13 +34,35 @@ def main() -> None:
         sys.exit(1)
 
     device = Device()
+    capture = None
+    before = None
     if reset:
         expected = json.loads(FP_FILE.read_text())["hash"] if FP_FILE.exists() else None
-        print("Resetting sandbox to clean snapshot...")
+        print("Resetting sandbox to clean snapshot (network OFF)...")
         fp = Sandbox(device).reset(expected)
-        print(f"Sandbox clean (hash {fp['hash']}).\n")
+        print(f"Sandbox clean (hash {fp['hash']}).")
+        capture = StateCapture(device)
+        before = capture.capture()
+        print("Captured state before the run.\n")
 
-    Agent(device, Brain()).run(args[0])
+    result = Agent(device, Brain()).run(args[0])
+
+    if capture is not None:
+        after = capture.capture()
+        noise = json.loads(NOISE_FILE.read_text()) if NOISE_FILE.exists() else None
+        changes = label_noise(diff(before, after), noise)
+        text = report(changes)
+        print("\n========== SIDE EFFECTS ==========")
+        print(text)
+
+        # Save next to the step log: a readable report + machine-readable changes.
+        log = Path(result["log"])
+        log.with_suffix(".side_effects.txt").write_text(
+            f"GOAL: {result['goal']}\nRESULT: {result['status']}\n\n{report(changes, True)}\n",
+            encoding="utf-8")
+        log.with_suffix(".side_effects.json").write_text(json.dumps(
+            [vars(c) for c in changes], indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"\n(saved: {log.with_suffix('.side_effects.txt').name})")
 
 
 if __name__ == "__main__":

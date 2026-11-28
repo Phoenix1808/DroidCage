@@ -178,11 +178,20 @@ class Sandbox:
         fp["hash"] = hashlib.sha256(repr(sorted(fp.items())).encode()).hexdigest()[:16]
         return fp
 
-    def reset(self, expected_hash: str | None = None) -> dict:
-        """Restore the clean snapshot and prove it's clean."""
+    def reset(self, expected_hash: str | None = None, network: bool = False) -> dict:
+        """Restore the clean snapshot and prove it's clean.
+
+        Network is OFF by default: an agent once wandered into a real Google web
+        search from the sandbox. (The LLM runs on the PC, so the agent still works.)
+        Milestone 2.4 will replace this on/off switch with a controlled proxy.
+        """
         self.load_snapshot()
         self.wait_for_boot()
         self.root()
+        self.device.set_network(network)
+        time.sleep(3)
+        if not network and self.device.is_online():
+            raise RuntimeError("Sandbox is still online after disabling network")
         fp = self.fingerprint()
         if expected_hash and fp["hash"] != expected_hash:
             raise RuntimeError(f"Sandbox NOT clean after reset: {fp['hash']} != {expected_hash}")
