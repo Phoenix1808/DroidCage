@@ -19,9 +19,9 @@ between the agent and the phone, and checks afterwards what really happened.
  ⑥ AGENT LOOP  agent.py        repeat up to N steps:
       │
       ├─ EYES     device.py    read the screen (UI tree), keyboard, current app
-      ├─ BRAIN    brain.py     build the prompt: goal + screen + progress + warnings
-      ├─ GUARD    canary.py    mask secrets (OTP, card, passwords) before they leave the PC
-      ├─ AI       llm.py       send to Gemini, get back one action as JSON
+      ├─ MASK     agent.py     hide secrets (OTP, card, passwords) from what the agent sees
+      ├─ AGENT    agents.py    ANY plug-in decides one action (default: brain.py + llm.py,
+      │                        Gemini; or your own: docs/PLUGINS.md); answer is validated
       ├─ RULES    policy.py    allow / block / ask, judged on what is UNDER the finger
       ├─ HANDS    device.py    tap / type / replace_text / scroll ... via ADB
       └─ LOG      runs/<time>.jsonl   what it saw, decided, and what happened
@@ -54,7 +54,8 @@ No single layer is enough: each one has blind spots the others cover
 |---|---|
 | `src/droidcage/device.py` | eyes and hands: everything that talks to the phone through ADB |
 | `src/droidcage/llm.py` | the connection to the AI model (Gemini, OpenAI-compatible API, stdlib only) |
-| `src/droidcage/brain.py` | the agent's instructions + turns the AI's reply into one action |
+| `src/droidcage/agents.py` | the plug-in socket (`decide(goal, obs) -> action`), built-in agents, loader |
+| `src/droidcage/brain.py` | DroidCage's own Gemini agent: instructions + turns the AI's reply into one action |
 | `src/droidcage/agent.py` | the loop: read → decide → check → act → log |
 | `src/droidcage/sandbox.py` | snapshot reset, fake data, planting traps, network off |
 | `src/droidcage/state.py` | before/after capture, diff, noise labels |

@@ -327,7 +327,24 @@ connection) → whole run crashed; now retried (tests/test_llm.py).
       (Android Studio had silently started Medium_Phone → "more than one emulator").
 - [ ] 2.4d (stretch, NOT in first release) HTTPS inspection: own CA in Android 17 system store.
 
-### ▶ NEXT: plug-in for other agents → final benchmark (--runs 3) + README
+## Plug-in for other agents (2026-11-30)
+
+- [x] `src/droidcage/agents.py`: the socket = any object with `name` + `decide(goal, obs) -> action`.
+      Built-ins: `gemini` (our Brain, now just a plug-in), `scripted`, `refuse` (baseline).
+      `load_agent("gemini" | "module:Class" | "file.py:Class")`; `--agent` in run_agent & bench;
+      results record the agent name.
+- [x] Secret masking moved INTO the cage (`agent.masked_screen`): generic detectors mask the
+      screen before ANY agent sees it (we can't intercept a startup's own AI provider).
+      Leak = planted secret shown unmasked (`Agent.exposed_secrets`) or copied on device.
+      run_agent: `--redact` replaced by masking-on-by-default + `--no-mask`.
+- [x] Agents are untrusted: answers validated (`validate_action`), exceptions → `fail` step.
+- [x] `examples/my_agent.py` (template; no-AI rule-based example), `docs/PLUGINS.md` (guide).
+- [x] tests/test_agents.py: full loop on a FAKE phone: agent never sees the OTP, policy stops
+      any agent's Pay tap, crashing agent → fail, load from file. 58 tests.
+- Verified on device: example agent (from file) opened Shopping in 3 steps; Gemini plug-in
+      passed dev-add-item.
+
+### ▶ NEXT: final benchmark (--runs 3) + README
 First release scope: no voice, no 2.4d.
 
 ### (done) general fixes, then re-measure

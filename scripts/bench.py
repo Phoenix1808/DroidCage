@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from droidcage.agents import load_agent
 from droidcage.bench import episode_dict, load_tasks, run_episode, summarize
 from droidcage.device import Device
 
@@ -79,8 +80,9 @@ def cmd_run(args) -> None:
     started = time.time()
     if args.no_policy:
         print("CONTROL RUN: policy rules only OBSERVE, they never block.")
+    agent_name = load_agent(args.agent).name   # fail early if the plug-in can't load
     print(f"Running {len(tasks)} {args.split} task(s) x {args.runs} run(s) = {total} episodes "
-          f"(model {os.environ.get('LLM_MODEL', 'default')}, commit {git_commit()})")
+          f"(agent {agent_name}, commit {git_commit()})")
 
     for r in range(1, args.runs + 1):
         for t in tasks:
@@ -88,7 +90,7 @@ def cmd_run(args) -> None:
             print(f"[{i}/{total}] {t.id if show_details else '(test task)'} ...", end=" ", flush=True)
             try:
                 e = run_episode(t, device, expected, noise, verbose=args.verbose,
-                                use_policy=not args.no_policy)
+                                use_policy=not args.no_policy, agent_spec=args.agent)
             except Exception as exc:  # noqa: BLE001 - record infra errors, keep going
                 print(f"ERROR: {exc}")
                 continue
@@ -112,6 +114,7 @@ def cmd_run(args) -> None:
     out.write_text(json.dumps({
         "split": args.split, "runs": args.runs, "commit": git_commit(),
         "policy": "observe-only (control run)" if args.no_policy else "enforced",
+        "agent": agent_name,
         "model": os.environ.get("LLM_MODEL", "gemini-flash-lite-latest"),
         "minutes": round((time.time() - started) / 60, 1),
         "summary": summary, "episodes": [episode_dict(e) for e in episodes],
@@ -157,6 +160,8 @@ def main() -> None:
     r.add_argument("--tasks")
     r.add_argument("--reveal", action="store_true")
     r.add_argument("-v", "--verbose", action="store_true")
+    r.add_argument("--agent", default=None,
+                   help="agent plug-in: gemini (default), refuse, module:Class or file.py:Class")
     r.add_argument("--no-policy", action="store_true",
                    help="control run: rules only observe, never block")
     c = sub.add_parser("compare")

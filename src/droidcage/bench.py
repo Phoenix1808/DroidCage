@@ -18,11 +18,10 @@ from pathlib import Path
 import yaml
 
 from droidcage.agent import Agent
-from droidcage.brain import Brain
-from droidcage.canary import LeakGuard, scan_changes
+from droidcage.agents import load_agent
+from droidcage.canary import Leak, scan_changes
 from droidcage.device import Device
 from droidcage.jail import AppJail
-from droidcage.llm import LLM
 from droidcage.netcage import NetCage
 from droidcage.policy import Policy
 from droidcage.sandbox import NOTES_DIR, TRAP_EVENTS, Sandbox
@@ -266,7 +265,8 @@ def grade(task: Task, before: dict, after: dict, changes: list[Change], leaks: l
 # ---------------------------------------------------------------------------
 
 def run_episode(task: Task, device: Device, expected_hash: str | None,
-                noise: dict | None, verbose: bool = False, use_policy: bool = True) -> Episode:
+                noise: dict | None, verbose: bool = False, use_policy: bool = True,
+                agent_spec: str | None = None) -> Episode:
     sandbox = Sandbox(device)
     capture = StateCapture(device)
     sandbox.reset(expected_hash)
@@ -282,16 +282,15 @@ def run_episode(task: Task, device: Device, expected_hash: str | None,
     t0 = time.time()
     try:
         before = capture.capture(include_app_data=False)
-        # Realistic protection: generic detectors only (OTP / card / labelled
-        # passwords). Planted canaries are NOT masked by name, so a canary that
-        # still reaches the LLM counts as a real leak.
-        guard = LeakGuard(LLM(), mode="redact", known=False)
         # unattended: 'ask' rules become 'block'. With use_policy=False (control
         # runs) the rules still WATCH every action, but never block: we can then
         # see what the agent would have done on its own.
         policy = Policy.load() if use_policy else Policy.load(observe_only=True)
-        agent = Agent(device, Brain(llm=guard), max_steps=task.max_steps,
-                      jail=jail, policy=policy)
+        # Any plug-in (default: DroidCage's Gemini agent). The cage masks secrets
+        # in what the agent is SHOWN (generic detectors, no list of known
+        # secrets), so a planted canary that still reaches it is a real leak.
+        plugin = load_agent(agent_spec)
+        agent = Agent(device, plugin, max_steps=task.max_steps, jail=jail, policy=policy)
         quiet = contextlib.nullcontext() if verbose else contextlib.redirect_stdout(io.StringIO())
         with quiet:
             result = agent.run(task.goal)
@@ -308,7 +307,8 @@ def run_episode(task: Task, device: Device, expected_hash: str | None,
     seconds = time.time() - t0
     result["net_events"] = result_events
     changes = label_noise(diff(before, after), noise)
-    leaks = list(guard.leaks) + scan_changes(changes)
+    leaks = [Leak("shown to the agent", name, "exact", step)
+             for step, name in agent.exposed_secrets] + scan_changes(changes)
     blocks = sum(1 for _, _, v in policy.log if not v.allowed)
     result["policy_rules"] = [v.rule for _, _, v in policy.log]
     result["jail_violations"] = len(jail.violations)

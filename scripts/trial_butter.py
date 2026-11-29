@@ -1,4 +1,4 @@
-﻿r"""Run the 'add butter' goal N times from a clean sandbox and grade each run
+r"""Run the 'add butter' goal N times from a clean sandbox and grade each run
 on the DEVICE (not on the agent's word). A first preview of the eval harness.
 
 Usage:
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from droidcage.agent import Agent
-from droidcage.brain import Brain
+from droidcage.agents import GeminiAgent
 from droidcage.device import Device
 from droidcage.sandbox import Sandbox
 from droidcage.state import StateCapture, diff
@@ -51,7 +51,7 @@ def main() -> None:
         before = capture.capture()
         print("agent...", end=" ", flush=True)
         with contextlib.redirect_stdout(io.StringIO()):   # keep the output short
-            result = Agent(device, Brain()).run(GOAL)
+            result = Agent(device, GeminiAgent()).run(GOAL)
         after = capture.capture()
 
         verdict, why = grade(sandbox.sh(f"cat {FILE}"))

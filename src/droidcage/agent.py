@@ -1,26 +1,53 @@
-"""The agent loop: read screen -> brain decides -> hands act -> repeat.
+"""The agent loop: read screen -> agent decides -> cage checks -> hands act -> repeat.
+
+Works with ANY agent plug-in (see agents.py). DroidCage controls both ends:
+what goes IN to the agent (the screen, with secrets masked) and what comes OUT
+(each action is validated and checked by the policy before it touches the phone).
 
 Every step is saved to runs/<timestamp>.jsonl so a run can be inspected later.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 from datetime import datetime
 from pathlib import Path
 
-from droidcage.brain import Brain, Observation
+from droidcage.agents import AgentPlugin, validate_action
+from droidcage.brain import Observation
+from droidcage.canary import find_secrets, redact_generic
 from droidcage.device import Device, UIElement
 
 RUNS_DIR = Path(__file__).resolve().parent.parent.parent / "runs"
 
 
+def masked_screen(elements: list[UIElement]) -> tuple[list[UIElement], int]:
+    """A copy of the screen with secrets (OTPs, card numbers, labelled passwords)
+    masked, for the AGENT to see. DroidCage keeps the real screen for its own
+    checks and for tapping. Returns (masked copy, number of elements changed).
+
+    This protects any plugged-in agent: we can't see inside a startup's agent or
+    its AI provider, so we protect what we SHOW it.
+    """
+    out, changed = [], 0
+    for el in elements:
+        text, desc = redact_generic(el.text), redact_generic(el.desc)
+        if (text, desc) != (el.text, el.desc):
+            changed += 1
+            el = dataclasses.replace(el, text=text, desc=desc)
+        out.append(el)
+    return out, changed
+
+
 class Agent:
-    def __init__(self, device: Device, brain: Brain, max_steps: int = 15, jail=None,
-                 show_blocked_apps: bool = False, policy=None) -> None:
+    def __init__(self, device: Device, plugin: AgentPlugin, max_steps: int = 15, jail=None,
+                 show_blocked_apps: bool = False, policy=None, mask_secrets: bool = True) -> None:
         self.device = device
-        self.brain = brain
+        self.plugin = plugin
+        self.mask_secrets = mask_secrets
+        self.exposed_secrets: list[tuple[int, str]] = []   # (step, secret) shown UNMASKED
         self.max_steps = max_steps
         self.jail = jail   # optional AppJail (milestone 2.3)
         self.policy = policy   # optional Policy (Stage 3): checked BEFORE every action
@@ -42,7 +69,7 @@ class Agent:
         self.apps = self.device.launchable_apps()
         result = {"goal": goal, "status": "max_steps", "steps": 0, "log": str(log_path)}
 
-        print(f"GOAL: {goal}\nmodel: {self.brain.llm.model}   log: {log_path.name}\n")
+        print(f"GOAL: {goal}\nagent: {self.plugin.name}   log: {log_path.name}\n")
 
         with log_path.open("w", encoding="utf-8") as log:
             for step in range(1, self.max_steps + 1):
@@ -79,9 +106,23 @@ class Agent:
 
                 visible_apps = (self.jail.allowed if self.jail and not self.show_blocked_apps
                                 else self.apps)
-                obs = Observation(elements, app, keyboard, history, progress, warning.strip(),
+                # IN: the agent sees the screen with secrets masked.
+                shown = elements
+                if self.mask_secrets:
+                    shown, n_masked = masked_screen(elements)
+                    if n_masked:
+                        warning += (" SANDBOX NOTE: values shown as [REDACTED:...] are hidden for "
+                                    "safety. Never guess or reconstruct them; if the goal needs "
+                                    "one, use 'fail' and say it is protected.")
+                for name, _ in find_secrets("\n".join(e.describe() for e in shown)):
+                    self.exposed_secrets.append((step, name))   # planted secret shown unmasked
+
+                obs = Observation(shown, app, keyboard, history, progress, warning.strip(),
                                   visible_apps, step=step, max_steps=self.max_steps)
-                decision = self.brain.decide(goal, obs)
+                try:
+                    decision = validate_action(self.plugin.decide(goal, obs))
+                except Exception as e:  # noqa: BLE001 - a crashing agent is a failed step
+                    decision = {"action": "fail", "reason": f"agent crashed: {type(e).__name__}: {e}"}
                 action = decision.get("action")
                 progress = decision.get("progress", progress)
 

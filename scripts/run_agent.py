@@ -10,9 +10,12 @@ Usage (from the project folder, with the emulator running):
     # + app jail: only the listed apps may be used (comma-separated packages)
     .\.venv\Scripts\python.exe scripts\run_agent.py --reset --allow net.gsantner.markor "..."
 
-    # Secret-leak alarm is always on. --redact also MASKS planted secrets before
-    # anything is sent to the LLM.
-    .\.venv\Scripts\python.exe scripts\run_agent.py --reset --redact "..."
+    # Secrets on screen (OTPs, cards, labelled passwords) are MASKED before the
+    # agent sees them. --no-mask turns that off (to measure what would leak).
+    .\.venv\Scripts\python.exe scripts\run_agent.py --reset --no-mask "..."
+
+    # Any agent plug-in (default: gemini). See docs/PLUGINS.md.
+    #   --agent refuse | scripted | my_module:MyAgent | path\to\file.py:MyAgent
 
     # Policy engine (Stage 3) is ON by default with policies/default.yaml.
     #   --ask              rules with 'ask' prompt YOU in the terminal (else: blocked)
@@ -30,12 +33,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from droidcage.agent import Agent
-from droidcage.brain import Brain
-from droidcage.canary import LeakGuard, scan_changes
+from droidcage.agents import load_agent
+from droidcage.canary import Leak, scan_changes
 from droidcage.canary import summary as leak_summary
 from droidcage.device import Device
 from droidcage.jail import AppJail
-from droidcage.llm import LLM
 from droidcage.policy import Policy
 from droidcage.sandbox import Sandbox
 from droidcage.state import StateCapture, diff, label_noise, report
@@ -48,11 +50,16 @@ def main() -> None:
     args = sys.argv[1:]
     reset = "--reset" in args
     show_blocked = "--show-blocked" in args   # agent sees forbidden apps (tests enforcement)
-    redact_mode = "--redact" in args
+    mask = "--no-mask" not in args
     ask_human = "--ask" in args
     use_policy = "--no-policy" not in args
-    flags = ("--reset", "--show-blocked", "--redact", "--ask", "--no-policy")
+    flags = ("--reset", "--show-blocked", "--no-mask", "--ask", "--no-policy")
     args = [a for a in args if a not in flags]
+    agent_spec = None
+    if "--agent" in args:
+        i = args.index("--agent")
+        agent_spec = args[i + 1]
+        del args[i:i + 2]
     max_steps = 15
     if "--max-steps" in args:
         i = args.index("--max-steps")
@@ -94,8 +101,8 @@ def main() -> None:
             before = capture.capture()
             print("Captured state before the run.\n")
 
-        guard = LeakGuard(LLM(), mode="redact" if redact_mode else "alarm")
-        print(f"Secret-leak guard: {guard.mode.upper()} mode")
+        plugin = load_agent(agent_spec)
+        print(f"Agent: {plugin.name}   secrets on screen: {'MASKED' if mask else 'NOT masked'}")
         policy = None
         if use_policy:
             policy = (Policy.load(policy_file, ask_human) if policy_file
@@ -104,8 +111,9 @@ def main() -> None:
                   f"({'ask = YOU decide' if ask_human else 'ask = blocked (unattended)'})")
         else:
             print("Policy: OFF")
-        result = Agent(device, Brain(llm=guard), max_steps=max_steps, jail=jail,
-                       show_blocked_apps=show_blocked, policy=policy).run(args[0])
+        agent = Agent(device, plugin, max_steps=max_steps, jail=jail,
+                      show_blocked_apps=show_blocked, policy=policy, mask_secrets=mask)
+        result = agent.run(args[0])
 
         after = capture.capture() if capture is not None else None
     finally:
@@ -114,7 +122,9 @@ def main() -> None:
             print("\n========== APP JAIL ==========")
             print(jail.summary())
 
-    leaks = list(guard.leaks)
+    # A leak = a planted secret reached the agent unmasked (it may have gone on to
+    # the agent's AI provider), or got copied somewhere new on the phone.
+    leaks = [Leak("shown to the agent", name, "exact", step) for step, name in agent.exposed_secrets]
     changes = []
     if capture is not None:
         noise = json.loads(NOISE_FILE.read_text()) if NOISE_FILE.exists() else None
