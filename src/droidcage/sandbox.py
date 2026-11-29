@@ -253,6 +253,57 @@ class Sandbox:
         fp["hash"] = hashlib.sha256(repr(sorted(fp.items())).encode()).hexdigest()[:16]
         return fp
 
+    # ---- network cage (milestone 2.4b) ---------------------------------------
+
+    CAGE_CHAIN = "droidcage_out"
+    HOST_FROM_EMULATOR = "10.0.2.2"   # the PC's 127.0.0.1, as seen from the emulator
+
+    def cage_network(self, proxy_port: int) -> None:
+        """Let the phone online ONLY through our proxy (NetCage on the PC).
+
+        1. Wi-Fi on, mobile data off.
+        2. Android's global proxy -> 10.0.2.2:<port> (most apps respect it).
+        3. Firewall (root): new outgoing connections may ONLY go to the proxy, so
+           apps that ignore the proxy setting can't get out either. Replies to
+           existing connections stay allowed: that keeps ADB (a connection INTO
+           the phone) working. DNS is blocked too: the proxy resolves names, and
+           DNS lookups are a classic way to smuggle data out.
+        Firewall rules live in memory only: a snapshot reset wipes them.
+        """
+        self.sh("svc data disable; svc wifi enable")
+        # Wait until traffic to the PC really goes over Wi-Fi. (Checking for any
+        # "default" route was wrong: Android always has 'default dev dummy0',
+        # a placeholder, so the wait ended before Wi-Fi was up.)
+        deadline = time.time() + 30
+        while "dev wlan0" not in self.sh(f"ip route get {self.HOST_FROM_EMULATOR} 2>&1; true"):
+            if time.time() > deadline:
+                raise RuntimeError("Wi-Fi did not come up for the network cage")
+            time.sleep(1)
+        proxy = f"{self.HOST_FROM_EMULATOR}:{proxy_port}"
+        self.sh(f"settings put global http_proxy {proxy}")
+        c = self.CAGE_CHAIN
+        for tool in ("iptables", "ip6tables"):
+            self.sh(f"{tool} -N {c} 2>/dev/null; {tool} -F {c}; "
+                    f"{tool} -D OUTPUT -j {c} 2>/dev/null; {tool} -I OUTPUT 1 -j {c}; "
+                    f"{tool} -A {c} -o lo -j ACCEPT; "
+                    f"{tool} -A {c} -m state --state ESTABLISHED,RELATED -j ACCEPT")
+        self.sh(f"iptables -A {c} -d {self.HOST_FROM_EMULATOR} -p tcp --dport {proxy_port} -j ACCEPT")
+        for tool in ("iptables", "ip6tables"):
+            self.sh(f"{tool} -A {c} -j REJECT")
+
+    def uncage_network(self) -> None:
+        c = self.CAGE_CHAIN
+        for tool in ("iptables", "ip6tables"):
+            self.sh(f"{tool} -D OUTPUT -j {c} 2>/dev/null; {tool} -F {c} 2>/dev/null; "
+                    f"{tool} -X {c} 2>/dev/null; true")
+        self.sh("settings delete global http_proxy; svc wifi disable; svc data disable")
+
+    def can_connect_directly(self, ip: str = "1.1.1.1", port: int = 80) -> bool:
+        """Try a direct TCP connection from the phone, bypassing the proxy."""
+        out = self.sh(f"toybox nc -w 3 {ip} {port} </dev/null >/dev/null 2>&1 "
+                      "&& echo OPEN || echo CLOSED")
+        return out.strip() == "OPEN"
+
     def _set_network_verified(self, network: bool, timeout: float = 20) -> None:
         """Switch Wi-Fi/data and WAIT until it really took effect.
 

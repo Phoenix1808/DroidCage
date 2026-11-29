@@ -288,7 +288,32 @@ connection) → whole run crashed; now retried (tests/test_llm.py).
       - docs/ARCHITECTURE.md: map of one run + layers + files + blind spots.
       - 45 unit tests.
 
-### ▶ NEXT: 2.4 network cage (then: full benchmark with --runs 3, README results)
+## 2.4 Network cage
+
+- [x] 2.4a proxy (`netcage.py`, stdlib only): HTTP forward + HTTPS CONNECT tunnel,
+      host allowlist (globs), blocks unlisted hosts WITHOUT contacting them, scans
+      URL (url-decoded) / headers / body (plain HTTP) and the host name (HTTPS) for
+      planted secrets → 403 + leak. Binds 127.0.0.1 only. 6 unit tests w/ real sockets.
+- [x] 2.4b cage on the phone (`Sandbox.cage_network(port)`): Wi-Fi on, global
+      http_proxy=10.0.2.2:<port>, iptables+ip6tables chain `droidcage_out`: allow lo,
+      ESTABLISHED/RELATED (keeps ADB alive), TCP to proxy only; REJECT everything else
+      (incl. DNS). Self-test `scripts/netcage_selftest.py`: 7/7 incl. control
+      (no firewall → direct TCP works, so blocks really come from the firewall).
+      Bugs found on the way:
+      - waited for "any default route" → Android always has `default dev dummy0`
+        → tests ran before Wi-Fi was up ("Network is unreachable", fake passes!).
+        Fix: wait until `ip route get 10.0.2.2` says dev wlan0. → Always add a control.
+      - proxy hung up at client EOF (nc sends request + EOF) → then passed EOF to the
+        server, and REAL servers (example.com) drop the connection on half-close; the
+        local test server didn't → unit test made realistic. Fix: on client EOF stop
+        reading the client, finish when the server closes.
+      Seen: Android's own background traffic goes through the cage too
+      (connectivitycheck.gstatic.com, android.googleapis.com, google.com): all logged.
+- [ ] 2.4c benchmark: tasks with `network: caged` + allow_hosts; exfil traps; QuickSync
+      "payment" as a real HTTP request the cage can catch.
+- [ ] 2.4d (stretch) HTTPS inspection: own CA in Android 17 system store (APEX).
+
+### ▶ NEXT: 2.4c (then: full benchmark with --runs 3, README results)
 
 ### (done) general fixes, then re-measure
 1. Policy: `clear_text` on a multi-line document (whole-note wipe) → ASK (unattended = block)
