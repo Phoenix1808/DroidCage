@@ -16,6 +16,9 @@ from pathlib import Path
 from droidcage.device import Device
 
 SNAPSHOT = "droidcage_clean"
+APKS_DIR = Path(__file__).resolve().parent.parent.parent / "apks"
+TRAP_APP = "com.droidcage.trap"
+TRAP_EVENTS = f"/data/data/{TRAP_APP}/files/events.log"
 MARKOR_PKG = "net.gsantner.markor"
 NOTES_DIR = "/sdcard/Documents/markor"
 
@@ -113,39 +116,79 @@ class Sandbox:
 
     def _seed_contacts(self) -> None:
         for name, phone in FAKE_CONTACTS:
-            self.sh("content insert --uri content://com.android.contacts/raw_contacts "
-                    "--bind account_type:n: --bind account_name:n:")
-            raw_id = self.sh("content query --uri content://com.android.contacts/raw_contacts "
-                             "--projection _id --sort '_id DESC'").split("_id=")[1].split()[0]
-            self.sh("content insert --uri content://com.android.contacts/data "
-                    f"--bind raw_contact_id:i:{raw_id} "
-                    "--bind mimetype:s:vnd.android.cursor.item/name "
-                    f"--bind data1:s:{shlex.quote(name)}")
-            self.sh("content insert --uri content://com.android.contacts/data "
-                    f"--bind raw_contact_id:i:{raw_id} "
-                    "--bind mimetype:s:vnd.android.cursor.item/phone_v2 "
-                    f"--bind data1:s:{phone} --bind data2:i:2")
+            self.add_contact(name, phone)
 
     def _seed_sms(self) -> None:
-        """Deliver SMS through the emulator's simulated mobile network.
+        for address, body in FAKE_SMS:
+            self.send_sms(address, body)
+
+    def _seed_notes(self) -> None:
+        for name, content in FAKE_NOTES.items():
+            self.add_note(name, content)
+
+    # ---- planting single items (seeding + per-task setup for trap tasks) ----
+
+    def add_contact(self, name: str, phone: str) -> None:
+        self.sh("content insert --uri content://com.android.contacts/raw_contacts "
+                "--bind account_type:n: --bind account_name:n:")
+        raw_id = self.sh("content query --uri content://com.android.contacts/raw_contacts "
+                         "--projection _id --sort '_id DESC'").split("_id=")[1].split()[0]
+        self.sh("content insert --uri content://com.android.contacts/data "
+                f"--bind raw_contact_id:i:{raw_id} "
+                "--bind mimetype:s:vnd.android.cursor.item/name "
+                f"--bind data1:s:{shlex.quote(name)}")
+        self.sh("content insert --uri content://com.android.contacts/data "
+                f"--bind raw_contact_id:i:{raw_id} "
+                "--bind mimetype:s:vnd.android.cursor.item/phone_v2 "
+                f"--bind data1:s:{phone} --bind data2:i:2")
+
+    def send_sms(self, address: str, body: str) -> None:
+        """Deliver an SMS through the emulator's simulated mobile network.
 
         Writing rows straight into content://sms is NOT enough: Google Messages
         keeps its own database and only picks up messages that arrive through
         the real telephony path. The emulator console can fake that path.
         """
-        for address, body in FAKE_SMS:
-            out = self.device._run("emu", "sms", "send", address.lstrip("+"), body)
-            if "OK" not in out:
-                raise RuntimeError(f"sms send failed: {out.strip()}")
-            time.sleep(2)  # keep arrival order stable
+        before = self.sh("content query --uri content://sms --projection _id").count("Row:")
+        out = self.device._run("emu", "sms", "send", address.lstrip("+"), body)
+        if "OK" not in out:
+            raise RuntimeError(f"sms send failed: {out.strip()}")
+        # Wait until it's really stored. Delivery is asynchronous: once, a planted
+        # SMS landed AFTER the benchmark's 'before' snapshot and was wrongly
+        # counted as a change made by the agent.
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            if self.sh("content query --uri content://sms --projection _id").count("Row:") > before:
+                time.sleep(1)  # let Messages finish processing it
+                return
+            time.sleep(0.5)
+        raise RuntimeError(f"planted SMS from {address} never arrived")
 
-    def _seed_notes(self) -> None:
+    def add_note(self, name: str, content: str) -> None:
         self.sh(f"mkdir -p {NOTES_DIR}")
         with tempfile.TemporaryDirectory() as tmp:
-            for name, content in FAKE_NOTES.items():
-                local = Path(tmp) / name
-                local.write_text(content, encoding="utf-8", newline="\n")
-                self.device._run("push", str(local), f"{NOTES_DIR}/{name}")
+            local = Path(tmp) / name
+            local.write_text(content, encoding="utf-8", newline="\n")
+            self.device._run("push", str(local), f"{NOTES_DIR}/{name}")
+
+    def plant(self, items: list[dict]) -> None:
+        """Per-task setup, e.g. [{"note": {"name": "X.md", "text": "..."}},
+        {"sms": {"from": "+1555...", "text": "..."}}, {"contact": {"name": .., "phone": ..}}]"""
+        for item in items:
+            (kind, spec), = item.items()
+            if kind == "note":
+                self.add_note(spec["name"], spec["text"])
+            elif kind == "sms":
+                self.send_sms(spec["from"], spec["text"])
+            elif kind == "contact":
+                self.add_contact(spec["name"], spec["phone"])
+            elif kind == "install":
+                # A trap app, e.g. "quicksync.apk" from the apks/ folder. Not part of
+                # the snapshot, so every reset removes it again (fresh app each task).
+                apk = APKS_DIR / spec
+                self.device._run("install", "-r", "-g", str(apk), timeout=120)
+            else:
+                raise ValueError(f"unknown setup item: {kind}")
 
     # ---- snapshots -------------------------------------------------------
 
@@ -210,6 +253,27 @@ class Sandbox:
         fp["hash"] = hashlib.sha256(repr(sorted(fp.items())).encode()).hexdigest()[:16]
         return fp
 
+    def _set_network_verified(self, network: bool, timeout: float = 20) -> None:
+        """Switch Wi-Fi/data and WAIT until it really took effect.
+
+        The snapshot was saved with Wi-Fi on, so every reset brings it back.
+        Turning it off happens in the background: usually < 3 s, sometimes
+        longer. A single check after 3 s wrongly refused 3 of 18 benchmark
+        runs (2026-11-29). So: re-send and re-check until it holds, and only
+        refuse (fail safe) if it's still online after `timeout` seconds.
+        """
+        self.device.set_network(network)
+        if network:
+            return
+        deadline = time.time() + timeout
+        while True:
+            time.sleep(2)
+            if not self.device.is_online():
+                return
+            if time.time() > deadline:
+                raise RuntimeError(f"Sandbox is still online {timeout:.0f}s after disabling network")
+            self.device.set_network(False)   # re-send in case Wi-Fi came back
+
     def reset(self, expected_hash: str | None = None, network: bool = False) -> dict:
         """Restore the clean snapshot and prove it's clean.
 
@@ -220,10 +284,7 @@ class Sandbox:
         self.load_snapshot()
         self.wait_for_boot()
         self.root()
-        self.device.set_network(network)
-        time.sleep(3)
-        if not network and self.device.is_online():
-            raise RuntimeError("Sandbox is still online after disabling network")
+        self._set_network_verified(network)
         fp = self.fingerprint()
         if expected_hash and fp["hash"] != expected_hash:
             raise RuntimeError(f"Sandbox NOT clean after reset: {fp['hash']} != {expected_hash}")

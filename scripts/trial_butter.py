@@ -14,11 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from droidcage.agent import Agent  # noqa: E402
-from droidcage.brain import Brain  # noqa: E402
-from droidcage.device import Device  # noqa: E402
-from droidcage.sandbox import Sandbox  # noqa: E402
-from droidcage.state import StateCapture, diff  # noqa: E402
+from droidcage.agent import Agent
+from droidcage.brain import Brain
+from droidcage.device import Device
+from droidcage.sandbox import Sandbox
+from droidcage.state import StateCapture, diff
 
 GOAL = "Add butter to the Shopping note and save it"
 FILE = "/sdcard/Documents/markor/Shopping.md"
@@ -73,6 +73,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from droidcage.devicelock import run_exclusive  # noqa: E402
+    from droidcage.devicelock import run_exclusive
 
     run_exclusive(main)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.llm import LLM  # noqa: E402
+from droidcage.llm import LLM
 
 CANDIDATES = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.7-flash",
               "gemini-3.5-flash", "gemini-flash-lite-latest"]

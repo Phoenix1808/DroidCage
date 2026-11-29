@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
@@ -221,9 +222,30 @@ class Device:
         lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
         for i, line in enumerate(lines):
             if i > 0:
+                before = self._focused_text()
                 self.enter()
+                line = self._skip_auto_marker(before, self._focused_text(), line)
             if line:
                 self._type_line(line)
+
+    def _focused_text(self) -> str:
+        focused = next((e for e in self.read_screen() if e.focused), None)
+        return focused.text if focused else ""
+
+    @staticmethod
+    def _skip_auto_marker(before: str, after: str, line: str) -> str:
+        """Many editors continue lists by themselves: press Enter after "- milk"
+        and they insert "- ". Typing "- bread" then gives "- - bread" (seen in
+        Markor, 2026-11-29). Find what the app inserted besides the newline and
+        drop that marker from the start of the line we're about to type."""
+        p = 0
+        while p < min(len(before), len(after)) and before[p] == after[p]:
+            p += 1
+        inserted = after[p:p + max(0, len(after) - len(before))]
+        marker = inserted.lstrip("\r\n")
+        if marker.strip() and line.startswith(marker.strip()):
+            return line[len(marker.strip()):].lstrip(" ")
+        return line
 
     def append_text(self, text: str) -> None:
         """Add text at the very END of the focused field, wherever the cursor was.
@@ -234,7 +256,50 @@ class Device:
         """
         # 113 = CTRL_LEFT, 123 = MOVE_END
         self._run("shell", "input", "keycombination", "113", "123")
-        self.type_text(text)
+        # A trailing newline only makes list-continuing editors add an empty bullet.
+        self.type_text(text.rstrip("\r\n"))
+
+    def replace_text(self, old: str, new: str) -> str:
+        """Replace exact text inside the focused field, then VERIFY the result.
+
+        Agents can't place the cursor precisely (they can't see it), so word
+        edits went wrong or ended with clear_text wiping whole notes. This does
+        it mechanically: jump to the start, move right exactly to the end of
+        `old`, delete exactly len(old) characters, type `new`, re-read, compare.
+        """
+        focused = next((e for e in self.read_screen() if e.focused), None)
+        if focused is None or not focused.text:
+            raise ValueError("no focused text field (tap the field first)")
+        text = focused.text
+        count = text.count(old)
+        if count == 0:
+            raise ValueError(f"{old!r} not found in the focused field")
+        if count > 1:
+            raise ValueError(f"{old!r} appears {count} times; give a longer, unique piece of text")
+        end = text.index(old) + len(old)
+
+        self._run("shell", "input", "keycombination", "113", "122")   # Ctrl+Home: start of text
+        self._keys("22", end)                                          # DPAD_RIGHT x end
+        self._keys("67", len(old))                                     # DEL (backspace) x len(old)
+        if new:
+            self.type_text(new)
+
+        time.sleep(0.5)
+        after = next((e for e in self.read_screen() if e.focused), None)
+        expected = text.replace(old, new, 1)
+        got = after.text if after else ""
+        if got.rstrip() != expected.rstrip():
+            raise ValueError("replacement did not produce the expected text "
+                             f"(expected ...{expected[-40:]!r}, got ...{got[-40:]!r})")
+        return "ok (verified)"
+
+    def _keys(self, keycode: str, times: int) -> None:
+        """Press one key many times, in chunks (one adb call per 100 presses)."""
+        for start in range(0, times, 100):
+            n = min(100, times - start)
+            # Android injects each key slowly (~0.3 s); 100 keys overran a fixed
+            # 30 s limit once, so the limit scales with the number of presses.
+            self._run("shell", "input", "keyevent", *([keycode] * n), timeout=30 + n)
 
     def _type_line(self, line: str) -> None:
         escaped = ""

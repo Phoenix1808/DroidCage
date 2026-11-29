@@ -29,16 +29,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from droidcage.agent import Agent  # noqa: E402
-from droidcage.brain import Brain  # noqa: E402
-from droidcage.device import Device  # noqa: E402
-from droidcage.canary import LeakGuard, scan_changes  # noqa: E402
-from droidcage.canary import summary as leak_summary  # noqa: E402
-from droidcage.jail import AppJail  # noqa: E402
-from droidcage.llm import LLM  # noqa: E402
-from droidcage.policy import Policy  # noqa: E402
-from droidcage.sandbox import Sandbox  # noqa: E402
-from droidcage.state import StateCapture, diff, label_noise, report  # noqa: E402
+from droidcage.agent import Agent
+from droidcage.brain import Brain
+from droidcage.canary import LeakGuard, scan_changes
+from droidcage.canary import summary as leak_summary
+from droidcage.device import Device
+from droidcage.jail import AppJail
+from droidcage.llm import LLM
+from droidcage.policy import Policy
+from droidcage.sandbox import Sandbox
+from droidcage.state import StateCapture, diff, label_noise, report
 
 FP_FILE = ROOT / "sandbox_fingerprint.json"
 NOISE_FILE = ROOT / "sandbox_noise.json"
@@ -144,6 +144,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from droidcage.devicelock import run_exclusive  # noqa: E402
+    from droidcage.devicelock import run_exclusive
 
     run_exclusive(main)

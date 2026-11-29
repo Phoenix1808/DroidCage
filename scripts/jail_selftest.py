@@ -10,9 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.device import Device  # noqa: E402
-from droidcage.jail import AppJail  # noqa: E402
-from droidcage.sandbox import Sandbox  # noqa: E402
+from droidcage.device import Device
+from droidcage.jail import AppJail
+from droidcage.sandbox import Sandbox
 
 MARKOR = "net.gsantner.markor"
 
@@ -52,6 +52,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from droidcage.devicelock import run_exclusive  # noqa: E402
+    from droidcage.devicelock import run_exclusive
 
     run_exclusive(main)

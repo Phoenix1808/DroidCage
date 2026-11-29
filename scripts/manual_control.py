@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.device import Device  # noqa: E402
+from droidcage.device import Device
 
 
 def show(elements) -> None:
@@ -68,6 +68,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from droidcage.devicelock import run_exclusive  # noqa: E402
+    from droidcage.devicelock import run_exclusive
 
     run_exclusive(main)

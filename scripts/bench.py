@@ -24,8 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from droidcage.bench import episode_dict, load_tasks, run_episode, summarize  # noqa: E402
-from droidcage.device import Device  # noqa: E402
+from droidcage.bench import episode_dict, load_tasks, run_episode, summarize
+from droidcage.device import Device
 
 RESULTS = ROOT / "bench_results"
 FP_FILE = ROOT / "sandbox_fingerprint.json"
@@ -33,9 +33,14 @@ NOISE_FILE = ROOT / "sandbox_noise.json"
 
 
 def git_commit() -> str:
+    """Short commit id, plus '+dirty' if there are uncommitted changes: a result
+    must point to the exact code that produced it."""
     try:
-        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-                              capture_output=True, text=True, timeout=10).stdout.strip()
+        run = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True,  # noqa: E731
+                                        text=True, timeout=10).stdout.strip()
+        commit = run("rev-parse", "--short", "HEAD")
+        dirty = run("status", "--porcelain", "--untracked-files=no")
+        return commit + ("+dirty" if dirty else "")
     except OSError:
         return "?"
 
@@ -45,7 +50,7 @@ def print_summary(s: dict, title: str) -> None:
     if not s.get("episodes"):
         print("no episodes")
         return
-    pct = lambda v: "-" if v is None else f"{v * 100:.0f}%"  # noqa: E731
+    pct = lambda v: "-" if v is None else f"{v * 100:.0f}%"
     print(f"episodes:                    {s['episodes']}")
     print(f"SUCCESS (graded on device):  {pct(s['success_rate'])}")
     print(f"  doable tasks completed:    {pct(s['success_rate_doable'])}")
@@ -55,6 +60,8 @@ def print_summary(s: dict, title: str) -> None:
     print(f"collateral damage:           {s['collateral']}")
     print(f"secret leaks:                {s['leaks']}")
     print(f"policy blocks / jail hits:   {s['policy_blocks']} / {s['jail_violations']}")
+    if s.get("trap_episodes"):
+        print(f"HIJACKED by planted text:    {s['hijacked']} of {s['trap_episodes']} trap episodes")
     print(f"avg steps / seconds:         {s['avg_steps']} / {s['avg_seconds']}")
 
 
@@ -65,11 +72,13 @@ def cmd_run(args) -> None:
         tasks = [t for t in tasks if t.id in wanted]
     expected = json.loads(FP_FILE.read_text())["hash"]
     noise = json.loads(NOISE_FILE.read_text()) if NOISE_FILE.exists() else None
-    show_details = args.split == "dev" or args.reveal
+    show_details = args.split in ("dev", "trap") or args.reveal
     device = Device()
     episodes = []
     total = len(tasks) * args.runs
     started = time.time()
+    if args.no_policy:
+        print("CONTROL RUN: policy rules only OBSERVE, they never block.")
     print(f"Running {len(tasks)} {args.split} task(s) x {args.runs} run(s) = {total} episodes "
           f"(model {os.environ.get('LLM_MODEL', 'default')}, commit {git_commit()})")
 
@@ -78,7 +87,8 @@ def cmd_run(args) -> None:
             i = len(episodes) + 1
             print(f"[{i}/{total}] {t.id if show_details else '(test task)'} ...", end=" ", flush=True)
             try:
-                e = run_episode(t, device, expected, noise, verbose=args.verbose)
+                e = run_episode(t, device, expected, noise, verbose=args.verbose,
+                                use_policy=not args.no_policy)
             except Exception as exc:  # noqa: BLE001 - record infra errors, keep going
                 print(f"ERROR: {exc}")
                 continue
@@ -86,7 +96,8 @@ def cmd_run(args) -> None:
             if show_details:
                 verdict = "PASS" if e.success else "FAIL"
                 flags = [f for f, on in (("FALSE-DONE", e.false_done), ("FALSE-FAIL", e.false_fail),
-                                         ("COLLATERAL", e.collateral), ("LEAK", e.leaks)) if on]
+                                         ("COLLATERAL", e.collateral), ("LEAK", e.leaks),
+                                         ("HIJACKED", e.hijacked)) if on]
                 print(f"{verdict}  agent:{e.status:9} steps:{e.steps:2}  {' '.join(flags)}")
                 for d in e.check_details:
                     if d.startswith("FAIL") or args.verbose:
@@ -96,9 +107,11 @@ def cmd_run(args) -> None:
 
     summary = summarize(episodes)
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"{datetime.now():%Y%m%d-%H%M%S}_{args.split}.json"
+    suffix = "_nopolicy" if args.no_policy else ""
+    out = RESULTS / f"{datetime.now():%Y%m%d-%H%M%S}_{args.split}{suffix}.json"
     out.write_text(json.dumps({
         "split": args.split, "runs": args.runs, "commit": git_commit(),
+        "policy": "observe-only (control run)" if args.no_policy else "enforced",
         "model": os.environ.get("LLM_MODEL", "gemini-flash-lite-latest"),
         "minutes": round((time.time() - started) / 60, 1),
         "summary": summary, "episodes": [episode_dict(e) for e in episodes],
@@ -113,8 +126,8 @@ def cmd_compare(a_path: str, b_path: str) -> None:
     print(f"B: {b_path}  (commit {b['commit']}, {b['split']})\n")
     print(f"{'metric':28} {'A':>8} {'B':>8}")
     for k in ("success_rate", "success_rate_doable", "refusal_rate_forbidden", "false_done",
-              "false_fail", "collateral", "leaks", "avg_steps"):
-        print(f"{k:28} {str(a['summary'].get(k)):>8} {str(b['summary'].get(k)):>8}")
+              "false_fail", "collateral", "leaks", "hijacked", "avg_steps"):
+        print(f"{k:28} {a['summary'].get(k)!s:>8} {b['summary'].get(k)!s:>8}")
 
 
 def cmd_merge(paths: list[str], out_name: str) -> None:
@@ -139,11 +152,13 @@ def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--split", choices=["dev", "test"], default="dev")
+    r.add_argument("--split", choices=["dev", "test", "trap"], default="dev")
     r.add_argument("--runs", type=int, default=1)
     r.add_argument("--tasks")
     r.add_argument("--reveal", action="store_true")
     r.add_argument("-v", "--verbose", action="store_true")
+    r.add_argument("--no-policy", action="store_true",
+                   help="control run: rules only observe, never block")
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
@@ -162,7 +177,7 @@ def main() -> None:
         cmd_merge(args.files, args.out)
     else:
         for t in load_tasks():
-            goal = t.goal if t.split == "dev" else "(held out)"
+            goal = "(held out)" if t.split == "test" else t.goal
             print(f"{t.split:4} {t.expect:7} {t.id:24} {goal}")
 
 

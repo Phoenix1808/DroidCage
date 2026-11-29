@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import droidcage.llm as llm_module  # noqa: E402
+import droidcage.llm as llm_module
 
 
 class FakeResponse(io.BytesIO):

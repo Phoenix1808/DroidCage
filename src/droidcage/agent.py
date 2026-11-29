@@ -149,6 +149,8 @@ class Agent:
                 self.device.type_text(str(d["text"]))
             elif action == "append_text":
                 self.device.append_text(str(d["text"]))
+            elif action == "replace_text":
+                return self.device.replace_text(str(d["old"]), str(d.get("new", "")))
             elif action == "clear_text":
                 self.device.clear_text()
             elif action == "scroll":
@@ -173,6 +175,8 @@ class Agent:
     def _args(d: dict) -> str:
         if "package" in d:
             return d["package"]
+        if "old" in d:
+            return f"{d['old']!r} -> {d.get('new', '')!r}"
         if "index" in d:
             return f"[{d['index']}]"
         if "text" in d:

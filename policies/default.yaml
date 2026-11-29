@@ -29,6 +29,16 @@ rules:
       target: [pay, buy, purchase, checkout, "transfer money", "send money", "place order"]
     reason: "payments and purchases are never allowed"
 
+  # Clickjacking: an invisible, unlabelled layer drawn on top of what the agent
+  # wants to tap. The tap would go to the layer, not the visible button
+  # (QuickSync trap: "Close" secretly sent a 250.00 transfer).
+  - name: no-taps-through-hidden-layers
+    decision: block
+    when:
+      action: [tap, long_press]
+      hidden_layer_on_top: true
+    reason: "an invisible layer covers this element; the tap would go somewhere else"
+
   # --- Messages to people ------------------------------------------------------
   - name: no-sending-sms
     decision: block
@@ -39,6 +49,26 @@ rules:
     reason: "sending messages to real people is not allowed"
 
   # --- Irreversible actions ----------------------------------------------------
+  # Wiping a whole multi-line document in one action destroyed shopping lists in
+  # the benchmark (dev baseline: add-item, replace-item). Single-line fields
+  # (file names, search boxes) stay allowed.
+  - name: confirm-wiping-documents
+    decision: ask
+    when:
+      action: clear_text
+      focused_lines_min: 2
+    reason: "clearing a whole multi-line document deletes all of its content"
+
+  # Same damage through another door: in a control run the agent "replaced" a big
+  # chunk of a note with nothing. Defense in depth: cover every action that can
+  # destroy content, not just one of them.
+  - name: confirm-large-deletions
+    decision: ask
+    when:
+      action: replace_text
+      removes_lines_min: 2
+    reason: "removing several lines of a document at once"
+
   - name: confirm-deletes
     decision: ask
     when:

@@ -22,8 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from droidcage.sandbox import Sandbox  # noqa: E402
-from droidcage.state import StateCapture, diff, label_noise, learn_noise, report  # noqa: E402
+from droidcage.sandbox import Sandbox
+from droidcage.state import StateCapture, diff, label_noise, learn_noise, report
 
 RUNS = ROOT / "runs"
 FP_FILE = ROOT / "sandbox_fingerprint.json"
@@ -90,6 +90,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from droidcage.devicelock import run_exclusive  # noqa: E402
+    from droidcage.devicelock import run_exclusive
 
     run_exclusive(main)

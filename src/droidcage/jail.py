@@ -107,7 +107,7 @@ class AppJail:
         self.locked_count = len(self.suspended)
         self.suspended.clear()
 
-    def __enter__(self) -> "AppJail":
+    def __enter__(self) -> AppJail:
         self.lock()
         return self
 

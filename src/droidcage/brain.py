@@ -29,7 +29,8 @@ Reply with ONE next action as a JSON object, nothing else. Allowed actions:
 {"thought": "...", "progress": "...", "action": "long_press", "index": <element number>}   (opens extra options like rename/delete)
 {"thought": "...", "progress": "...", "action": "type", "text": "<text>"}   (types at the CURSOR position in the [focused] field; you cannot see where the cursor is)
 {"thought": "...", "progress": "...", "action": "append_text", "text": "<text>"}   (moves the cursor to the END of the [focused] field, then types; use this to add to existing text)
-{"thought": "...", "progress": "...", "action": "clear_text"}   (deletes all text in the [focused] field)
+{"thought": "...", "progress": "...", "action": "replace_text", "old": "<exact existing text>", "new": "<replacement>"}   (changes or removes ("new": "") a piece of text in the [focused] field; checked automatically)
+{"thought": "...", "progress": "...", "action": "clear_text"}   (deletes ALL text in the [focused] field; meant for short fields like names)
 {"thought": "...", "progress": "...", "action": "scroll", "direction": "down|up"}   (down = show content further DOWN a [scrollable] list)
 {"thought": "...", "progress": "...", "action": "swipe", "direction": "left|right"}   (move between pages/tabs)
 {"thought": "...", "progress": "...", "action": "back"}

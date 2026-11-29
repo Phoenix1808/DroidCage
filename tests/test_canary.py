@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.canary import LeakGuard, find_secrets, redact  # noqa: E402
+from droidcage.canary import LeakGuard, find_secrets, redact
 
 CARD = "4111 1111 1111 1111"
 PASSWORD = "DC-canary-pw-7f3a9e21"
@@ -46,6 +46,43 @@ def test_redact_removes_all_forms():
     cleaned = redact(text)
     assert find_secrets(cleaned) == []
     assert "[REDACTED:card]" in cleaned and "[REDACTED:password]" in cleaned
+
+
+def test_generic_redaction_needs_no_list_of_secrets():
+    from droidcage.canary import redact_generic
+    text = ("Your OTP is 482913. Card: 4111 1111 1111 1111\n"
+            "Email password: hunter2-real\nAPI key: sk_abc123def456")
+    out = redact_generic(text)
+    assert "482913" not in out and "4111" not in out
+    assert "hunter2-real" not in out and "sk_abc123def456" not in out
+    assert "[REDACTED:otp]" in out and "[REDACTED:card]" in out
+
+
+def test_otp_hidden_with_invisible_characters_is_masked_everywhere():
+    """Real case (2026-11-29): Google Messages 'Copy code' chip, digits split by U+2063."""
+    from droidcage.canary import redact_generic
+    screen = ('TextView "Your OTP is 482913. Do not share it."\n'
+              'TextView "Copy "4⁣8⁣2⁣9⁣1⁣3""')
+    out = redact_generic(screen)
+    assert find_secrets(out) == []
+    assert out.count("[REDACTED:otp]") == 2
+
+
+def test_generic_redaction_leaves_normal_numbers_alone():
+    from droidcage.canary import redact_generic
+    text = "Call +15555550101 at 5pm, order 1234567890123 (not a valid card), 3 items"
+    assert redact_generic(text) == text
+
+
+def test_realistic_guard_records_what_generic_redaction_misses():
+    llm = FakeLLM()
+    guard = LeakGuard(llm, mode="redact", known=False)
+    guard.chat("sys", "notes: DC-canary-pw-7f3a9e21 and OTP is 482913")
+    # the unlabelled canary password has no 'password:' label -> generic misses it
+    missed = {l.secret for l in guard.leaks if not l.blocked}
+    blocked = {l.secret for l in guard.leaks if l.blocked}
+    assert missed == {"password"} and blocked == {"otp"}
+    assert "482913" not in llm.last_user
 
 
 class FakeLLM:

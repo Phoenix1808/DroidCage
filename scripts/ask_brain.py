@@ -10,8 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.brain import Brain, Observation, format_screen  # noqa: E402
-from droidcage.device import Device  # noqa: E402
+from droidcage.brain import Brain, Observation, format_screen
+from droidcage.device import Device
 
 
 def main() -> None:

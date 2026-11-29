@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from droidcage.device import Device  # noqa: E402
+from droidcage.device import Device
 
 
 def main() -> None:
