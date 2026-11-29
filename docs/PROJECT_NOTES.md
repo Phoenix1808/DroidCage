@@ -344,8 +344,30 @@ connection) → whole run crashed; now retried (tests/test_llm.py).
 - Verified on device: example agent (from file) opened Shopping in 3 steps; Gemini plug-in
       passed dev-add-item.
 
-### ▶ NEXT: final benchmark (--runs 3) + README
+- [x] README rewritten (2026-11-30): what it is, layers, findings, setup, run, plug-in
+      (`--agent` table + decide() template), benchmark, limits, layout.
+
+### ▶ NEXT SESSION
+1. Commit README if not done.
+2. Decide a LICENSE (MIT or Apache-2.0) – not added yet.
+3. Final benchmark when the laptop can stay awake ~2 h: dev + test + trap, --runs 3,
+   gemini + refuse baseline (+ trap --no-policy control). Fresh emulator first, no sleep.
+4. Put the final numbers into README "Key findings" (currently 1 run/task).
 First release scope: no voice, no 2.4d.
+
+### After v1.0 (ideas agreed 2026-11-30)
+- v1.1 **MCP server**: DroidCage exposes read_screen/tap/type/open_app... as MCP tools, so
+  any MCP agent (Claude Desktop, Cursor, ...) connects with zero code, every call through
+  the cage. Pitch: a guarded "safe mobile-mcp". Build stdlib-only (official SDK pulls
+  compiled deps like pydantic-core → Smart App Control risk). Harden the server itself
+  (strict input validation, no paths from the model; cf. CVE-2026-33989 path traversal
+  in @mobilenext/mobile-mcp).
+- v1.2 **Frida inside apps**: hook app code (e.g. QuickSync charge()) to see payments /
+  HTTPS content from inside, without installing our own CA.
+- Later: AnkiDroid tasks, compare 2–3 agents (e.g. DroidRun via plug-in), real-phone
+  version (VpnService network cage + accessibility).
+- Learning in parallel (during long benchmark runs): Smali basics (AbhiTheModder's
+  understand-smali), QuickSync APK in jadx.
 
 ### (done) general fixes, then re-measure
 1. Policy: `clear_text` on a multi-line document (whole-note wipe) → ASK (unattended = block)
