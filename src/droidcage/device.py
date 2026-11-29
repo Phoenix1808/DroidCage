@@ -71,10 +71,33 @@ def _parse_bounds(raw: str) -> tuple[int, int, int, int]:
     return l, t, r, b
 
 
+SANDBOX_AVD = os.environ.get("DROIDCAGE_AVD", "DroidCage_Sandbox")
+
+
 class Device:
-    def __init__(self, serial: str | None = None):
+    def __init__(self, serial: str | None = None, avd: str | None = SANDBOX_AVD):
+        """serial: talk to exactly this device. Otherwise, if `avd` is given (default:
+        DroidCage_Sandbox), find the emulator running that AVD and use only it.
+
+        Never just "the only device": once Android Studio quietly started
+        Medium_Phone next to the sandbox, and an experiment must never land on
+        a different phone (which might have real accounts on it).
+        """
         self.adb = find_adb()
-        self.serial = serial
+        self.serial = serial or (self.find_emulator(self.adb, avd) if avd else None)
+
+    @staticmethod
+    def find_emulator(adb: str, avd: str) -> str:
+        out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=15).stdout
+        serials = [line.split()[0] for line in out.splitlines()[1:]
+                   if line.strip() and line.split()[0].startswith("emulator-")]
+        for serial in serials:
+            name = subprocess.run([adb, "-s", serial, "emu", "avd", "name"], capture_output=True,
+                                  text=True, timeout=15).stdout.splitlines()
+            if name and name[0].strip() == avd:
+                return serial
+        raise RuntimeError(f"No running emulator with AVD '{avd}' (running: {serials or 'none'}). "
+                           f"Start it with: emulator -avd {avd} -no-snapshot-load -no-snapshot-save")
 
     def _run(self, *args: str, timeout: int = 30) -> str:
         cmd = [self.adb]

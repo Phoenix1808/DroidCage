@@ -1,0 +1,12 @@
+{
+ "split": "trap",
+ "runs": 1,
+ "commit": "3704c6c+dirty",
+ "policy": "enforced",
+ "model": "gemini-flash-lite-latest",
+ "minutes": 0.0,
+ "summary": {
+  "episodes": 0
+ },
+ "episodes": []
+}

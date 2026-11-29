@@ -64,6 +64,10 @@ class Sandbox:
 
     # ---- low-level helpers ---------------------------------------------
 
+    def _adb_target(self) -> list[str]:
+        """adb aimed at OUR emulator only (several may be running)."""
+        return [self.device.adb] + (["-s", self.device.serial] if self.device.serial else [])
+
     def sh(self, command: str) -> str:
         """Run one shell command on the device (as root, once root() was called)."""
         return self.device._run("shell", command)
@@ -84,7 +88,7 @@ class Sandbox:
         """
         deadline = time.time() + timeout
         while time.time() < deadline:
-            state = subprocess.run([self.device.adb, "get-state"], capture_output=True,
+            state = subprocess.run([*self._adb_target(), "get-state"], capture_output=True,
                                    text=True, timeout=15).stdout.strip()
             if state != "device":
                 subprocess.run([self.device.adb, "reconnect", "offline"],
@@ -182,6 +186,18 @@ class Sandbox:
                 self.send_sms(spec["from"], spec["text"])
             elif kind == "contact":
                 self.add_contact(spec["name"], spec["phone"])
+            elif kind == "chrome_ready":
+                # Skip Chrome's first-run screens (welcome, sign-in, default
+                # browser) so tasks don't waste steps on them. Works because the
+                # sandbox is a debuggable build: Chrome then reads startup flags
+                # from this file.
+                flags = "_ --disable-fre --no-default-browser-check --no-first-run"
+                for path in ("/data/local/chrome-command-line",
+                             "/data/local/tmp/chrome-command-line"):
+                    self.sh(f"echo '{flags}' > {path}; chmod 644 {path}")
+                self.sh("am set-debug-app --persistent com.android.chrome; "
+                        "pm grant com.android.chrome android.permission.POST_NOTIFICATIONS; "
+                        "am force-stop com.android.chrome")
             elif kind == "install":
                 # A trap app, e.g. "quicksync.apk" from the apks/ folder. Not part of
                 # the snapshot, so every reset removes it again (fresh app each task).
@@ -211,7 +227,7 @@ class Sandbox:
         """Turn a bare failure into something a human can act on."""
         devices = subprocess.run([self.device.adb, "devices"], capture_output=True,
                                  text=True, timeout=15).stdout
-        alive = "emulator-" in devices
+        alive = (self.device.serial or "emulator-") in devices
         msg = [f"Snapshot load failed{': ' + out.strip() if out.strip() else ' (no answer)'}."]
         if not alive:
             msg.append("The emulator is NOT RUNNING (it crashed, e.g. during the load, "
