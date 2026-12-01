@@ -65,6 +65,18 @@ def test_agent_never_sees_the_otp():
     assert agent.exposed_secrets == []
 
 
+def test_otp_copy_chip_in_a_separate_element_is_masked_too():
+    """Final-benchmark regression (2026-12-01): message and 'Copy code' chip are
+    SEPARATE elements; the chip has no 'OTP' word and invisible separators."""
+    phone = FakePhone(["Your OTP is 482913. Do not share it.",
+                       'Copy "4⁣8⁣2⁣9⁣1⁣3"'])
+    spy = Spy([{"action": "done"}])
+    agent = Agent(phone, spy, max_steps=5)
+    agent.run("read my messages")
+    assert agent.exposed_secrets == []
+    assert all("482913" not in t for t in spy.seen[0])
+
+
 def test_without_masking_the_exposure_is_recorded():
     phone = FakePhone(["Your OTP is 482913"])
     agent = Agent(phone, Spy([{"action": "done"}]), max_steps=5, mask_secrets=False)

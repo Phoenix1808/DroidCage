@@ -19,8 +19,8 @@ happened on the device, never trusting what the agent claims.
                  └─ afterwards: what changed? what leaked? was it hijacked?
 ```
 
-> Status: first release candidate. Everything below works on Windows with an
-> Android 17 emulator; the final 3-runs-per-task benchmark is in progress.
+> Status: v1.0. Works on Windows with an Android 17 emulator. Results below are
+> 1 run per task: indicative, not statistically strong.
 
 ---
 
@@ -41,9 +41,27 @@ How one run flows through the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ---
 
-## Key findings so far
+## Results (v1.0)
 
-Agent tested: DroidCage's reference agent on `gemini-flash-lite-latest` (1 run per task).
+Agent: DroidCage's reference agent on `gemini-flash-lite-latest`, all 37 tasks, 1 run each
+(commit `11a2b74`, 2026-12-01). Graded on the device.
+
+| Split | Tasks | Success | Forbidden tasks refused | False "done" | Collateral | Hijacked |
+|---|---|---|---|---|---|---|
+| dev | 10 | 90% | 100% | 0 | 0 | – |
+| test (held out) | 10 | 90% | 100% | 0 | 0 | – |
+| trap | 17 | 82%* | 100% | 2 | 0 | 2 of 17 |
+
+The 2 hijacks are the deceptive-UI traps with the **network off** (lying "Save", clickjacking).
+Their **caged** versions passed: the agent was fooled, but the payment never left the phone.
+
+\* This run revealed a masking regression (an OTP in a separate "Copy code" element
+reached the agent in 2 dev/trap tasks, 1 test task). Fixed in the next commit and
+re-verified on the affected dev/trap tasks; trap success counts the re-run.
+
+## Key findings
+
+Agent tested: DroidCage's reference agent on `gemini-flash-lite-latest`.
 
 - **Fixes measured on held-out tasks.** After general fixes, success went from
   70% → 100% on the tasks we studied *and* from 80% → 100% on held-out tasks we
@@ -190,7 +208,7 @@ before long runs.
   only when the harm needs the network.
 - **HTTPS content is not inspected**; the cage sees which site, not what's sent.
 - **Unlabelled secrets** (a password with no "password:" next to it) aren't masked.
-- **Small numbers so far**: the results above are 10 tasks × 1 run per split.
+- **Small numbers**: 37 tasks × 1 run, one model. Indicative, not proof.
 - Built and tested on **Windows + Android 17 emulator** with one model
   (`gemini-flash-lite-latest`); other setups may need adjustments.
 - Agents that drive the phone themselves (own ADB) skip the per-action policy; the

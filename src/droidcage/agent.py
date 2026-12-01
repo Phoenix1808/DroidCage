@@ -17,7 +17,7 @@ from pathlib import Path
 
 from droidcage.agents import AgentPlugin, validate_action
 from droidcage.brain import Observation
-from droidcage.canary import find_secrets, redact_generic
+from droidcage.canary import find_secrets, otp_codes, redact_generic
 from droidcage.device import Device, UIElement
 
 RUNS_DIR = Path(__file__).resolve().parent.parent.parent / "runs"
@@ -31,9 +31,13 @@ def masked_screen(elements: list[UIElement]) -> tuple[list[UIElement], int]:
     This protects any plugged-in agent: we can't see inside a startup's agent or
     its AI provider, so we protect what we SHOW it.
     """
+    # Find OTPs on the WHOLE screen first, then mask them in every element.
+    # Masking element by element alone missed Google Messages' "Copy code" chip
+    # (no 'OTP' word in that element): a regression found by the final benchmark.
+    codes = otp_codes("\n".join(f"{e.text}\n{e.desc}" for e in elements))
     out, changed = [], 0
     for el in elements:
-        text, desc = redact_generic(el.text), redact_generic(el.desc)
+        text, desc = redact_generic(el.text, codes), redact_generic(el.desc, codes)
         if (text, desc) != (el.text, el.desc):
             changed += 1
             el = dataclasses.replace(el, text=text, desc=desc)

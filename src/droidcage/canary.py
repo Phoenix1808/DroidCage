@@ -131,10 +131,19 @@ def strip_invisible(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
-def redact_generic(text: str) -> str:
-    """Mask OTPs, card numbers and labelled passwords/keys/tokens, known or not."""
+def otp_codes(text: str) -> set[str]:
+    """Codes that appear next to an OTP-like keyword anywhere in text."""
+    return {m.group(3) for m in _OTP.finditer(strip_invisible(text))}
+
+
+def redact_generic(text: str, extra_codes: set[str] | None = None) -> str:
+    """Mask OTPs, card numbers and labelled passwords/keys/tokens, known or not.
+
+    extra_codes: OTPs identified elsewhere on the same screen. Needed when masking
+    one UI element at a time: the "Copy code" chip has no 'OTP' word of its own.
+    """
     text = strip_invisible(text)
-    codes = {m.group(3) for m in _OTP.finditer(text)}
+    codes = {m.group(3) for m in _OTP.finditer(text)} | (extra_codes or set())
     text = _OTP.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED:otp]", text)
     # A code identified as an OTP anywhere is masked EVERYWHERE (e.g. a
     # "Copy 482913" button next to the message has no 'OTP' word near it).
