@@ -401,7 +401,7 @@ First release scope: no voice, no 2.4d.
 
 ## Machine & constraints
 
-- Ryzen AI 7 445, Radeon 840M (integrated GPU), 16 GB RAM
+
 - Decision: **no local models for now** – cloud free tier only, to keep the
   laptop load light. Local models (3–4B via LM Studio) are optional, later.
 - Emulator: existing "Medium Phone" AVD (Android 17, Play Store image, 2 GB RAM).
