@@ -215,6 +215,33 @@ before long runs.
   phone-level layers still apply. Assistants shipped as apps can be installed but
   not yet given tasks automatically.
 
+## Roadmap
+
+**v1.1: MCP server**
+- Expose the sandboxed phone as MCP tools (`read_screen`, `tap`, `type`, `open_app`, ...),
+  so any MCP client (Claude Desktop, Cursor, custom agents) can connect with no adapter code.
+- Every tool call still goes through the cage: policy, app jail, secret masking, network cage, logs.
+- Hardened server: strict input validation, no file paths or shell input from the model.
+
+**v1.2: Frida instrumentation**
+- Hook app code at runtime to observe what deceptive buttons really do (e.g. a payment
+  call), closing part of the "invisible on screen" gap without relying on the network.
+- See request contents from inside the app, without installing a custom CA for HTTPS.
+- Push and start Frida automatically as a sandbox setup step.
+
+**Stronger results**
+- 3+ runs per task, with success rates and spread instead of single runs.
+- Compare several agents (DroidCage's Gemini agent, open-source agents such as
+  DroidRun via the plug-in, the `refuse` baseline).
+- More apps and tasks (e.g. AnkiDroid), more trap types.
+
+**Later**
+- HTTPS content inspection (own CA in Android's system trust store).
+- Detecting deceptive UI from the screen itself (e.g. screenshot + vision checks,
+  expected-vs-actual effect of a tap).
+- A real-phone mode without root (VPN-based network cage, accessibility-based actions).
+- CI running the unit tests on every push; Linux/macOS setup.
+
 ## Safety rules for using DroidCage
 
 - Emulators only. DroidCage refuses non-emulators and only uses the AVD named
