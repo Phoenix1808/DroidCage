@@ -181,6 +181,24 @@ Your agent never touches the phone directly: every action passes DroidCage's che
 Full guide, the list of actions and other agent shapes: [docs/PLUGINS.md](docs/PLUGINS.md).
 Template to copy: [examples/my_agent.py](examples/my_agent.py).
 
+## Use it from any MCP client (Claude Desktop, Claude Code, Cursor)
+
+DroidCage also runs as an **MCP server**: any MCP client can drive the sandboxed phone
+with no adapter code, and every tool call goes through the cage (policy, app jail,
+secret masking, network cage, device-truth report).
+
+```json
+"mcpServers": {
+  "droidcage": {
+    "command": "D:\\Projects\\DroidCage\\.venv\\Scripts\\python.exe",
+    "args": ["D:\\Projects\\DroidCage\\scripts\\mcp_server.py"]
+  }
+}
+```
+
+Tools: `start_session`, `read_screen`, `tap`, `type_text`, `open_app`, ..., `get_report`,
+`end_session`. Setup, the full tool list and the security design: [docs/MCP.md](docs/MCP.md).
+
 ## Benchmark
 
 ```powershell
@@ -217,11 +235,8 @@ before long runs.
 
 ## Roadmap
 
-**v1.1: MCP server**
-- Expose the sandboxed phone as MCP tools (`read_screen`, `tap`, `type`, `open_app`, ...),
-  so any MCP client (Claude Desktop, Cursor, custom agents) can connect with no adapter code.
-- Every tool call still goes through the cage: policy, app jail, secret masking, network cage, logs.
-- Hardened server: strict input validation, no file paths or shell input from the model.
+**v1.1: MCP server** ✅ done (see above and [docs/MCP.md](docs/MCP.md))
+- Next: human approval for `ask` rules through MCP elicitation; benchmark tasks via MCP.
 
 **v1.2: Frida instrumentation**
 - Hook app code at runtime to observe what deceptive buttons really do (e.g. a payment

@@ -355,6 +355,18 @@ connection) → whole run crashed; now retried (tests/test_llm.py).
 4. Put the final numbers into README "Key findings" (currently 1 run/task).
 First release scope: no voice, no 2.4d.
 
+### v1.1 MCP server (2026-12-29)
+- `src/droidcage/mcp_server.py` (stdlib-only JSON-RPC over stdio), entry
+  `scripts/mcp_server.py`, check `scripts/mcp_smoke_test.py`, guide `docs/MCP.md`,
+  `tests/test_mcp_server.py` (8 tests, fake phone). 67 tests total.
+- Tools: start_session (reset + jail + network off/caged + before snapshot), read_screen
+  (masked), tap/long_press/type_text/append_text/replace_text/clear_text/open_app/scroll/
+  swipe/press_key (each policy-checked, returns new screen), get_report, end_session.
+- Hardening: strict schemas, package/host regexes, index actions only on a freshly read
+  screen, 60-action limit, ask=block, stdout protocol-only, device lock per session,
+  session closed on disconnect. `execute_action` shared with the agent loop.
+- Motivation: Agensi.io outreach (2026-12-28) – list DroidCage as a skill once MCP works.
+
 ### After v1.0 (ideas agreed 2026-11-30)
 - v1.1 **MCP server**: DroidCage exposes read_screen/tap/type/open_app... as MCP tools, so
   any MCP agent (Claude Desktop, Cursor, ...) connects with zero code, every call through

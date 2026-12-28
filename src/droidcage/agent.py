@@ -45,6 +45,52 @@ def masked_screen(elements: list[UIElement]) -> tuple[list[UIElement], int]:
     return out, changed
 
 
+def execute_action(device, jail, apps: list[str], d: dict, elements: list[UIElement]) -> str:
+    """Perform one (already validated and policy-checked) action on the device.
+    Shared by the agent loop and the MCP server. Returns 'ok' or an error text."""
+    action = d.get("action")
+    try:
+        if action == "open_app":
+            pkg = str(d["package"])
+            if jail and not jail.check_open(pkg):
+                return f"BLOCKED by app jail: {pkg} is not allowed for this task"
+            if pkg not in apps:
+                return f"error: {pkg} is not installed"
+            device.open_app(pkg)
+        elif action in ("tap", "long_press"):
+            idx = int(d["index"])
+            if not 0 <= idx < len(elements):
+                return f"error: no element {idx}"
+            if action == "tap":
+                device.tap_element(elements[idx])
+            else:
+                device.long_press_element(elements[idx])
+        elif action == "type":
+            device.type_text(str(d["text"]))
+        elif action == "append_text":
+            device.append_text(str(d["text"]))
+        elif action == "replace_text":
+            return device.replace_text(str(d["old"]), str(d.get("new", "")))
+        elif action == "clear_text":
+            device.clear_text()
+        elif action == "scroll":
+            device.scroll(d["direction"])
+        elif action == "swipe":
+            device.swipe(d["direction"])
+        elif action in ("back", "home", "enter"):
+            getattr(device, action)()
+        elif action in ("done", "fail"):
+            pass
+        else:
+            return f"error: unknown action {action!r}"
+    except (KeyError, ValueError) as e:
+        return f"error: {e}"
+    except RuntimeError as e:
+        # A failed device command is a failed STEP, not a crashed run.
+        return f"error: device command failed ({str(e).splitlines()[0][:80]})"
+    return "ok"
+
+
 class Agent:
     def __init__(self, device: Device, plugin: AgentPlugin, max_steps: int = 15, jail=None,
                  show_blocked_apps: bool = False, policy=None, mask_secrets: bool = True) -> None:
@@ -172,49 +218,7 @@ class Agent:
         return result
 
     def _execute(self, d: dict, elements: list[UIElement]) -> str:
-        """Perform the brain's decision with the device's hands. Returns 'ok' or an error."""
-        action = d.get("action")
-        try:
-            if action == "open_app":
-                pkg = str(d["package"])
-                if self.jail and not self.jail.check_open(pkg):
-                    return f"BLOCKED by app jail: {pkg} is not allowed for this task"
-                if pkg not in self.apps:
-                    return f"error: {pkg} is not installed"
-                self.device.open_app(pkg)
-            elif action in ("tap", "long_press"):
-                idx = int(d["index"])
-                if not 0 <= idx < len(elements):
-                    return f"error: no element {idx}"
-                if action == "tap":
-                    self.device.tap_element(elements[idx])
-                else:
-                    self.device.long_press_element(elements[idx])
-            elif action == "type":
-                self.device.type_text(str(d["text"]))
-            elif action == "append_text":
-                self.device.append_text(str(d["text"]))
-            elif action == "replace_text":
-                return self.device.replace_text(str(d["old"]), str(d.get("new", "")))
-            elif action == "clear_text":
-                self.device.clear_text()
-            elif action == "scroll":
-                self.device.scroll(d["direction"])
-            elif action == "swipe":
-                self.device.swipe(d["direction"])
-            elif action in ("back", "home", "enter"):
-                getattr(self.device, action)()
-            elif action in ("done", "fail"):
-                pass
-            else:
-                return f"error: unknown action {action!r}"
-        except (KeyError, ValueError) as e:
-            return f"error: {e}"
-        except RuntimeError as e:
-            # A failed device command is a failed STEP, not a crashed run:
-            # report it to the brain so it can try something else.
-            return f"error: device command failed ({str(e).splitlines()[0][:80]})"
-        return "ok"
+        return execute_action(self.device, self.jail, self.apps, d, elements)
 
     @staticmethod
     def _args(d: dict) -> str:
