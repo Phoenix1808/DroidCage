@@ -1,11 +1,15 @@
 # DroidCage setup (Windows)
 
-About 30–45 minutes, mostly downloads. Replace `<DROIDCAGE_DIR>` with the folder you
-clone into, e.g. `D:\Projects\DroidCage`.
+About 30–45 minutes, mostly downloads. DroidCage's code is **included in this skill**,
+in the `droidcage/` folder.
 
-## 1. Get DroidCage
+## 1. Put DroidCage in place
+Copy the `droidcage/` folder from this skill to a location of your choice, e.g.
+`D:\Projects\DroidCage`. That folder is `<DROIDCAGE_DIR>` in the steps below.
+
+Create its Python environment (installs two small packages from PyPI: `python-dotenv`
+and `pyyaml`, plus `pytest` for the optional tests):
 ```powershell
-git clone https://github.com/Phoenix1808/DroidCage <DROIDCAGE_DIR>
 cd <DROIDCAGE_DIR>
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt

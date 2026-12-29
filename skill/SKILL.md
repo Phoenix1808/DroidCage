@@ -15,7 +15,9 @@ layers around everything an agent does on it:
 - **Network cage** (optional): the phone can only go online through DroidCage's proxy.
 - **Device-truth report**: at the end, what *really* changed on the phone.
 
-Source and full docs: https://github.com/Phoenix1808/DroidCage (MIT).
+DroidCage's full code is **included in this skill** (folder `droidcage/`, MIT license),
+so nothing needs to be downloaded from elsewhere. Docs: `droidcage/README.md` and
+`droidcage/docs/`.
 
 ## Requirements (on the user's machine)
 
@@ -34,7 +36,8 @@ No API key is needed for MCP use: your own model does the thinking.
 
 Walk the user through `SETUP.md` (shipped with this skill) step by step. Summary:
 
-1. `git clone https://github.com/Phoenix1808/DroidCage` and create the Python venv.
+1. Copy the bundled `droidcage/` folder to a location the user chooses, and create its
+   Python venv (installs `python-dotenv` and `pyyaml` from PyPI).
 2. Create the `DroidCage_Sandbox` emulator from the Google APIs image (API 37).
 3. Install the Markor notes app from F-Droid on it.
 4. Seed the fake data and save the clean snapshot (`scripts\sandbox_ctl.py seed`, then `save`).
