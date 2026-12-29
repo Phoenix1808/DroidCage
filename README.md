@@ -29,6 +29,8 @@ verification, so an agent can be fooled, but the referee can't be argued with.
 > Status: **v1.1** (MCP server). Works on Windows with an Android 17 emulator.
 > Results below are 1 run per task: indicative, not statistically strong.
 
+Also available as a skill on [Agensi](https://www.agensi.io/skills/droidcage-guarded-android-sandbox).
+
 ---
 
 ## Three ways to use it
