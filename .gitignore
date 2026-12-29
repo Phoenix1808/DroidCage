@@ -17,3 +17,6 @@ runs/
 .idea/
 Thumbs.db
 .DS_Store
+
+# built skill packages (rebuild from skill/)
+dist/
