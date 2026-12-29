@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Concept A: a friendly droid inside a birdcage -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1040"/>
+      <stop offset="1" stop-color="#0E3A5E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.58" r="0.42">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cage" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="430">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8FAFC"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="300" r="190" fill="url(#glow)"/>
+
+  <!-- droid (behind the bars) -->
+  <line x1="256" y1="232" x2="256" y2="206" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="256" cy="198" r="11" fill="#F43F5E"/>
+  <rect x="190" y="232" width="132" height="104" rx="30" fill="url(#head)"/>
+  <rect x="206" y="256" width="100" height="44" rx="22" fill="#0B1220"/>
+  <circle cx="234" cy="278" r="11" fill="#22D3EE"/>
+  <circle cx="278" cy="278" r="11" fill="#22D3EE"/>
+  <rect x="216" y="342" width="80" height="44" rx="16" fill="url(#head)"/>
+  <rect x="244" y="354" width="24" height="8" rx="4" fill="#94A3B8"/>
+
+  <!-- birdcage (in front) -->
+  <g fill="none" stroke="url(#cage)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="86" r="18" stroke-width="10"/>
+    <path d="M150 412 V214 C150 150 200 112 256 112 C312 112 362 150 362 214 V412" stroke-width="12"/>
+    <path d="M203 412 V196 C203 158 226 124 256 112" stroke-width="10"/>
+    <path d="M309 412 V196 C309 158 286 124 256 112" stroke-width="10"/>
+    <line x1="256" y1="112" x2="256" y2="190" stroke-width="10"/>
+    <line x1="150" y1="214" x2="362" y2="214" stroke-width="8" opacity="0.9"/>
+  </g>
+  <rect x="128" y="406" width="256" height="26" rx="13" fill="url(#cage)"/>
+</svg>

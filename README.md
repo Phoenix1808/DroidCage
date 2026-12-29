@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="160" alt="DroidCage logo: a robot inside a birdcage"></p>
+
 # DroidCage
 
 **A crash-test lab for AI agents that operate Android phones.**
