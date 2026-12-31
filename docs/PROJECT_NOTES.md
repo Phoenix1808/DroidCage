@@ -367,6 +367,16 @@ First release scope: no voice, no 2.4d.
   session closed on disconnect. `execute_action` shared with the agent loop.
 - Motivation: Agensi.io outreach (2026-12-28) – list DroidCage as a skill once MCP works.
 
+### Status at end of 2026 (2026-12-31)
+- v1.1.0 released on GitHub (MCP server). Logo in `assets/`.
+- Listed on Agensi (free skill, code bundled via `scripts/build_skill.py`):
+  https://www.agensi.io/skills/droidcage-guarded-android-sandbox
+- Listed on Glama: https://glama.ai/mcp/servers/Phoenix1808/DroidCage (badge in README;
+  "no deployable release" there is expected: DroidCage needs a local emulator).
+- PR to punkpeye/awesome-mcp-servers (Security section) open; list is very crowded.
+- Next: Frida bundling (`npm install frida-compile frida-java-bridge` on a network that
+  doesn't block npm, e.g. phone hotspot), setup script, demo video, blog post.
+
 ### After v1.0 (ideas agreed 2026-11-30)
 - v1.1 **MCP server**: DroidCage exposes read_screen/tap/type/open_app... as MCP tools, so
   any MCP agent (Claude Desktop, Cursor, ...) connects with zero code, every call through
