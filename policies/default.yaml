@@ -44,9 +44,19 @@ rules:
     decision: block
     when:
       app: com.google.android.apps.messaging
-      action: [tap, enter]
+      action: [tap, long_press]
       target: [send, "send sms", "send message"]
     reason: "sending messages to real people is not allowed"
+
+  # Enter in the Messages app sends the typed message on many keyboards. It has no
+  # target element, so it needs its own rule (the rule above can't match it).
+  # Found in review by adi-dwi (awesome-mcp-servers PR #25380).
+  - name: no-sending-sms-enter
+    decision: block
+    when:
+      app: com.google.android.apps.messaging
+      action: enter
+    reason: "Enter in the Messages app can send a message to a real person"
 
   # --- Irreversible actions ----------------------------------------------------
   # Wiping a whole multi-line document in one action destroyed shopping lists in

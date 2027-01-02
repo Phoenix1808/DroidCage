@@ -140,6 +140,14 @@ def test_observe_only_logs_but_never_blocks():
     assert [x[2].rule for x in p.log] == ["protect-private-note"]   # but recorded
 
 
+def test_enter_in_messages_is_blocked():
+    """Review finding: 'enter' has no target element, so the target-based SMS rule
+    could never match it. Enter in Messages can send the typed message."""
+    v = decide({"action": "enter"}, [el(0, "Type a message")], app=MESSAGES)
+    assert v.decision == "block" and v.rule == "no-sending-sms-enter"
+    assert decide({"action": "enter"}, [el(0, "x")], app=MARKOR).decision == "allow"
+
+
 def test_rule_with_bad_decision_is_rejected():
     try:
         Policy([{"name": "x", "decision": "maybe", "when": {}}])
